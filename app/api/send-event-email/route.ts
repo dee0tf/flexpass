@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
+import { sanitizeEmail, isDeliverableEmail } from "@/lib/sanitizeEmail";
+import { logPaymentEvent } from "@/lib/logPaymentEvent";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -45,7 +47,12 @@ export async function POST(request: Request) {
   if (!tickets || tickets.length === 0)
     return NextResponse.json({ error: "No attendees for this event yet" }, { status: 400 });
 
-  const uniqueEmails = [...new Set(tickets.map((t) => t.user_email as string))];
+  // Clean each address first: older tickets can hold fancy-font or
+  // invisible-character emails that Resend rejects outright. Dedupe after
+  // cleaning so "𝒋𝒐𝒉𝒏@…" and "john@…" don't get two copies.
+  const uniqueEmails = [...new Set(tickets.map((t) => sanitizeEmail(String(t.user_email)).toLowerCase()))];
+  const undeliverable = uniqueEmails.filter((e) => !isDeliverableEmail(e));
+  const recipients = uniqueEmails.filter((e) => isDeliverableEmail(e));
   const safeSubject = sanitize(subject);
   const safeMessage = sanitize(message).replace(/\n/g, "<br>");
   const eventDate = new Date(event.date).toLocaleDateString("en-NG", {
@@ -88,27 +95,47 @@ export async function POST(request: Request) {
 </body></html>`;
 
   let sent = 0;
-  const failed: string[] = [];
+  const failed: { email: string; reason: string }[] = undeliverable.map((email) => ({
+    email, reason: "Undeliverable address (non-ASCII or malformed)",
+  }));
 
   // Send in batches of 8 to stay within rate limits
-  for (let i = 0; i < uniqueEmails.length; i += 8) {
-    const batch = uniqueEmails.slice(i, i + 8);
+  for (let i = 0; i < recipients.length; i += 8) {
+    const batch = recipients.slice(i, i + 8);
     await Promise.all(
       batch.map(async (email) => {
         try {
-          await resend.emails.send({
+          // Resend reports rejections (bad address, rate limit, domain) as
+          // { error } without throwing, so check it — otherwise a rejected
+          // email is counted as sent.
+          const { error } = await resend.emails.send({
             from: "FlexPass <tickets@flexpasshq.com>",
             to: [email],
             subject: `${sanitize(event.title)}: ${safeSubject}`,
             html,
           });
-          sent++;
-        } catch {
-          failed.push(email);
+          if (error) failed.push({ email, reason: error.message });
+          else sent++;
+        } catch (err) {
+          failed.push({ email, reason: err instanceof Error ? err.message : String(err) });
         }
       })
     );
   }
+
+  // Record every send so "did the host email attendees?" is answerable later.
+  for (const f of failed) {
+    await logPaymentEvent({
+      source: "send-event-email", eventType: "email_failed", status: "error",
+      eventId, email: f.email, message: f.reason,
+    });
+  }
+  await logPaymentEvent({
+    source: "send-event-email", eventType: "event_email_sent",
+    status: failed.length === 0 ? "success" : "error",
+    eventId, message: `Sent ${sent} of ${uniqueEmails.length}: ${safeSubject.slice(0, 150)}`,
+    metadata: { sent, failed: failed.length, total: uniqueEmails.length, hostUserId: user.id },
+  });
 
   return NextResponse.json({ sent, failed: failed.length, total: uniqueEmails.length });
 }
