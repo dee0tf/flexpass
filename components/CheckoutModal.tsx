@@ -6,7 +6,7 @@ import { Toast, ToastState, ToastType } from "@/components/Toast";
 import { usePaystackPayment } from "react-paystack";
 import { useRouter } from "next/navigation";
 import { trackCheckoutEvent } from "@/lib/trackCheckoutEvent";
-import { sanitizeEmail } from "@/lib/sanitizeEmail";
+import { sanitizeEmail, isDeliverableEmail, UNDELIVERABLE_EMAIL_MESSAGE } from "@/lib/sanitizeEmail";
 import { genderMark, GENDERS } from "@/lib/gender";
 import { checkoutTotals } from "@/lib/platformFee";
 import { friendlyError } from "@/lib/friendlyError";
@@ -166,7 +166,9 @@ export default function CheckoutModal({
     return () => { document.body.style.overflow = ""; };
   }, [open, paystackActive]);
 
-  const validateEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.toLowerCase());
+  // sanitizeEmail already converted fancy-font letters as they typed; anything
+  // still non-ASCII can't receive the ticket email, so block it before payment.
+  const validateEmail = (v: string) => isDeliverableEmail(v);
   // Emoji in the name broke ticket delivery for at least one buyer — it can
   // blow past a byte-length limit somewhere downstream (Paystack metadata)
   // and truncate the JSON payload mid-string, silently losing event_id along
@@ -752,7 +754,7 @@ export default function CheckoutModal({
                       </label>
                       <input type="email" placeholder="Enter your email" value={email}
                         onChange={e => { setEmail(sanitizeEmail(e.target.value)); if (emailError) setEmailError(""); }}
-                        onBlur={() => { if (email && !validateEmail(email)) setEmailError("Please enter a valid email address"); }}
+                        onBlur={() => { if (email && !validateEmail(email)) setEmailError(/[^\x00-\x7F]/.test(email) ? UNDELIVERABLE_EMAIL_MESSAGE : "Please enter a valid email address"); }}
                         className="w-full px-4 py-3 rounded-xl focus:outline-none focus:ring-2 transition"
                         style={{ ...inputStyle, border: emailError ? "1px solid #f87171" : "1px solid var(--input-border)" }} />
                       {emailError && <p className="text-red-500 text-xs mt-1.5">{emailError}</p>}

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendTicketEmail } from '@/lib/sendTicketEmail';
 import { logPaymentEvent } from '@/lib/logPaymentEvent';
 import { createTicketsAtomic } from '@/lib/createTicketsAtomic';
-import { sanitizeEmail } from '@/lib/sanitizeEmail';
+import { sanitizeEmail, isDeliverableEmail, emailWasConverted, UNDELIVERABLE_EMAIL_MESSAGE } from '@/lib/sanitizeEmail';
 import { ticketGender } from '@/lib/gender';
 import { allowRequest, clientIp } from '@/lib/rateLimit';
 
@@ -17,8 +17,6 @@ const MAX_FLEXIBLE_GROUP_QUANTITY = 50;
 // Per IP, per event.
 const CLAIM_RATE_LIMIT = { limit: 15, windowSeconds: 600 };
 
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export async function POST(request: Request) {
   let eventId: string | undefined;
   let email: string | undefined;
@@ -28,18 +26,27 @@ export async function POST(request: Request) {
     ({ eventId, email } = body);
     const { fullName, gender, genders, quantity, tierId, tierName, referralCode } = body;
 
-    // Strips invisible Unicode (zero-width space/joiners, BOM, soft hyphen) a
-    // mobile keyboard can silently insert — it passes the \s-based regex
-    // below looking completely normal, then silently fails to deliver the
-    // confirmation email. Client already sanitizes, this is defense-in-depth.
+    // Converts fancy-font letters to plain ones and strips invisible Unicode
+    // (see lib/sanitizeEmail). Client already sanitizes, this is defense-in-depth.
+    const rawEmail = email;
     if (typeof email === 'string') email = sanitizeEmail(email);
 
     // --- 1. Input validation ---
     if (!eventId || !email || !fullName || !quantity) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
+    if (!isDeliverableEmail(email)) {
+      await logPaymentEvent({
+        source: 'claim-free-ticket', eventType: 'email_rejected', status: 'error',
+        eventId, email: String(rawEmail), message: 'Undeliverable email address (non-ASCII or malformed)',
+      });
+      return NextResponse.json({ error: UNDELIVERABLE_EMAIL_MESSAGE }, { status: 400 });
+    }
+    if (emailWasConverted(rawEmail, email)) {
+      await logPaymentEvent({
+        source: 'claim-free-ticket', eventType: 'email_normalized', status: 'success',
+        eventId, email, message: `Converted "${rawEmail}" to "${email}"`,
+      });
     }
     if (typeof quantity !== 'number' || quantity < 1 || quantity > MAX_FLEXIBLE_GROUP_QUANTITY) {
       return NextResponse.json({ error: 'Invalid quantity' }, { status: 400 });

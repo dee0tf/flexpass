@@ -4,13 +4,12 @@ import { sendTicketEmail } from '@/lib/sendTicketEmail';
 import { logPaymentEvent } from '@/lib/logPaymentEvent';
 import { createTicketsAtomic } from '@/lib/createTicketsAtomic';
 import { ticketGender } from '@/lib/gender';
+import { sanitizeEmail, isDeliverableEmail, emailWasConverted, UNDELIVERABLE_EMAIL_MESSAGE } from '@/lib/sanitizeEmail';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
-
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
   try {
@@ -22,15 +21,18 @@ export async function POST(request: Request) {
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
-    const { eventId, tierId, email, fullName, gender, genders } = body;
+    const { eventId, tierId, fullName, gender, genders } = body;
+    const rawEmail = body.email;
+    // Converts fancy-font letters to plain ones and strips invisible Unicode.
+    const email = typeof rawEmail === 'string' ? sanitizeEmail(rawEmail) : '';
     const quantity = body.quantity && Number(body.quantity) > 0 ? Number(body.quantity) : 1;
 
     // --- 1. Input validation ---
     if (!eventId || !tierId || !email || !fullName) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
+    if (!isDeliverableEmail(email)) {
+      return NextResponse.json({ error: UNDELIVERABLE_EMAIL_MESSAGE }, { status: 400 });
     }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
       return NextResponse.json({ error: 'Invalid quantity' }, { status: 400 });
@@ -72,6 +74,13 @@ export async function POST(request: Request) {
         eventId, email, message: `tierId=${tierId} is not a hidden/sponsored tier`,
       });
       return NextResponse.json({ error: 'This action is only available for sponsored tiers' }, { status: 400 });
+    }
+
+    if (emailWasConverted(rawEmail, email)) {
+      await logPaymentEvent({
+        source: 'issue-ticket', eventType: 'email_normalized', status: 'success',
+        eventId, email, message: `Converted "${rawEmail}" to "${email}"`,
+      });
     }
 
     // --- 4. Create the giveaway ticket(s) atomically — one row per

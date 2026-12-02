@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { sanitizeEmail } from './sanitizeEmail';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -41,7 +42,9 @@ export async function sendTicketEmail({
 
   const payload = {
     from: 'FlexPass <tickets@flexpasshq.com>',
-    to: [email],
+    // Last-line safety net: callers sanitize already, but a fancy-font or
+    // invisible-character address is rejected outright by Resend.
+    to: [sanitizeEmail(email)],
     subject: multiple
       ? `Your ${safeTicketIds.length} tickets for ${safeTitle} are confirmed 🎟️`
       : `Your ticket for ${safeTitle} is confirmed 🎟️`,

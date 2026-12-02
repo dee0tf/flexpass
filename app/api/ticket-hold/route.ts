@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { logPaymentEvent } from '@/lib/logPaymentEvent';
-import { sanitizeEmail } from '@/lib/sanitizeEmail';
+import { sanitizeEmail, isDeliverableEmail, UNDELIVERABLE_EMAIL_MESSAGE } from '@/lib/sanitizeEmail';
 import { allowRequest, clientIp } from '@/lib/rateLimit';
 import { resolveDiscount, reserveDiscountError } from '@/lib/discountCodes';
 
@@ -39,8 +39,9 @@ export async function POST(request: Request) {
     if (!eventId || !email || typeof quantity !== 'number' || quantity < 1 || quantity > MAX_FLEXIBLE_GROUP_QUANTITY) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: 'Invalid email' }, { status: 400 });
+    // Reject before Paystack opens — once they've paid we can't turn them away.
+    if (!isDeliverableEmail(email)) {
+      return NextResponse.json({ error: UNDELIVERABLE_EMAIL_MESSAGE }, { status: 400 });
     }
 
     // One-hold-per-email is trivially dodged with fake emails, so cap holds

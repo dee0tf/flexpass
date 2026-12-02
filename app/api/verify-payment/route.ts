@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendTicketEmail } from '@/lib/sendTicketEmail';
 import { logPaymentEvent } from '@/lib/logPaymentEvent';
 import { createTicketsAtomic } from '@/lib/createTicketsAtomic';
-import { sanitizeEmail } from '@/lib/sanitizeEmail';
+import { sanitizeEmail, emailWasConverted } from '@/lib/sanitizeEmail';
 import { ticketGender } from '@/lib/gender';
 import { expectedOrderPricing, UNDERPAY_TOLERANCE_KOBO } from '@/lib/orderPricing';
 
@@ -38,11 +38,18 @@ export async function POST(request: Request) {
     // ignored — see expectedOrderPricing below.
     const { fullName, gender, genders, quantity, tierId, tierName, price, referralCode } = body;
 
-    // Strips invisible Unicode (zero-width space/joiners, BOM, soft hyphen) a
-    // mobile keyboard can silently insert — it passes the \s-based regex
-    // below looking completely normal, then silently fails to deliver the
-    // confirmation email. Client already sanitizes, this is defense-in-depth.
+    // Converts fancy-font letters to plain ones and strips invisible Unicode
+    // (see lib/sanitizeEmail). Client already sanitizes, this is
+    // defense-in-depth. The buyer has already paid by now, so convert and log
+    // but never reject here — rejection happens before payment (ticket-hold).
+    const rawEmail = email;
     if (typeof email === 'string') email = sanitizeEmail(email);
+    if (email && emailWasConverted(rawEmail, email)) {
+      await logPaymentEvent({
+        source: 'verify-payment', eventType: 'email_normalized', status: 'success',
+        reference, eventId, email, message: `Converted "${rawEmail}" to "${email}"`,
+      });
+    }
 
     // --- 1. Input validation ---
     if (!reference || !eventId || !email || !fullName || !quantity || price == null) {

@@ -17,7 +17,7 @@ export async function logPaymentEvent({
   message,
   metadata,
 }: {
-  source: 'verify-payment' | 'claim-free-ticket' | 'webhook' | 'reconciliation' | 'request-withdrawal' | 'issue-ticket' | 'checkout-funnel' | 'resend-webhook';
+  source: 'verify-payment' | 'claim-free-ticket' | 'webhook' | 'reconciliation' | 'request-withdrawal' | 'issue-ticket' | 'checkout-funnel' | 'resend-webhook' | 'send-event-email';
   eventType: string;
   status: 'success' | 'error' | 'skipped';
   reference?: string | null;
@@ -27,7 +27,9 @@ export async function logPaymentEvent({
   metadata?: Record<string, unknown> | null;
 }) {
   try {
-    await supabase.from('payment_events').insert({
+    // Supabase returns insert failures (e.g. a constraint violation) as
+    // { error } rather than throwing — surface them in the server logs.
+    const { error } = await supabase.from('payment_events').insert({
       source,
       event_type: eventType,
       status,
@@ -37,6 +39,7 @@ export async function logPaymentEvent({
       message: message || null,
       metadata: metadata || null,
     });
+    if (error) console.error('[logPaymentEvent] Insert rejected:', error.message, { source, eventType });
   } catch (err) {
     // A logging failure must never break the actual payment/ticket flow.
     console.error('[logPaymentEvent] Failed to write log:', err);
