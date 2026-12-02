@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Loader2, Calendar, DollarSign,
   Image as ImageIcon, Type, Clock, User, Trash2, Download, Ticket,
-  CheckCircle2, AlertTriangle, AlertCircle, Tag, Mail, EyeOff, Copy, Check, KeyRound,
+  CheckCircle2, AlertTriangle, AlertCircle, Tag, Mail, EyeOff, Copy, Check, KeyRound, UserPlus,
 } from "lucide-react";
 import Link from "next/link";
 import ImageUpload from "@/components/ImageUpload";
@@ -727,13 +727,22 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-10 gap-3">
           <h1 className="text-xl sm:text-3xl font-bold" style={{ color: "var(--text-primary)" }}>Edit Event</h1>
-          <Link
-            href={`/dashboard/events/${id}/email`}
-            className="flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-semibold text-sm transition hover:opacity-90 shrink-0"
-            style={{ backgroundColor: "var(--surface-raised)", color: "var(--brand-indigo)", border: "1px solid var(--card-border)" }}
-          >
-            <Mail size={15} /> <span className="hidden sm:inline">Email </span>Attendees
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href={`/dashboard/events/${id}/signups`}
+              className="flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-semibold text-sm transition hover:opacity-90"
+              style={{ backgroundColor: "var(--surface-raised)", color: "var(--brand-indigo)", border: "1px solid var(--card-border)" }}
+            >
+              <UserPlus size={15} /> Sign-ups
+            </Link>
+            <Link
+              href={`/dashboard/events/${id}/email`}
+              className="flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-semibold text-sm transition hover:opacity-90"
+              style={{ backgroundColor: "var(--surface-raised)", color: "var(--brand-indigo)", border: "1px solid var(--card-border)" }}
+            >
+              <Mail size={15} /> <span className="hidden sm:inline">Email </span>Attendees
+            </Link>
+          </div>
         </div>
 
         <div className="rounded-3xl shadow-xl overflow-hidden" style={{ backgroundColor: "var(--card-bg)", border: "1px solid var(--card-border)" }}>
