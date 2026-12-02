@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { Resend } from 'resend';
+import { sendEmail } from '@/lib/email';
 import { createFallbackTicket } from '@/lib/createFallbackTicket';
 import { logPaymentEvent } from '@/lib/logPaymentEvent';
 
@@ -11,7 +11,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 // Skip anything younger than this — verify-payment is normally still in
 // flight for a few seconds/minutes after payment; reconciling too eagerly
@@ -391,7 +390,7 @@ export async function GET(request: Request) {
 
   if (fixed.length > 0 || flagged.length > 0 || emailFailures.length > 0) {
     try {
-      await resend.emails.send({
+      await sendEmail({
         from: 'FlexPass <tickets@flexpasshq.com>',
         to: [process.env.ADMIN_EMAIL!],
         subject: `Payment reconciliation: ${fixed.length} fixed, ${flagged.length} flagged, ${emailFailures.length} email failures`,

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { Resend } from "resend";
+import { sendEmail } from "@/lib/email";
 import { logPaymentEvent } from "@/lib/logPaymentEvent";
 import { hostAmount } from "@/lib/hostAmount";
 import { friendlyError } from '@/lib/friendlyError';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 const authClient = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -91,7 +90,7 @@ export async function POST(request: Request) {
     });
 
     try {
-      const { error: emailError } = await resend.emails.send({
+      const { error: emailError } = await sendEmail({
       from: "FlexPass <tickets@flexpasshq.com>",
       to: [process.env.ADMIN_EMAIL!],
       subject: `💸 New Withdrawal Request — ₦${amount.toLocaleString()}`,

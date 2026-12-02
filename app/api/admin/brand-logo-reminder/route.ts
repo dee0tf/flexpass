@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { Resend } from 'resend';
+import { sendEmail, sendEmailBatch } from '@/lib/email';
 import { friendlyError } from '@/lib/friendlyError';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 const PAGE = 1000; // Supabase caps a single select at 1000 rows
-const BATCH = 100; // Resend batch.send limit per call
 
 const SUBJECT = 'Add your logo — get featured on FlexPass';
 
@@ -98,7 +95,7 @@ export async function POST(request: Request) {
     }
 
     if (mode === 'test') {
-      const { error } = await resend.emails.send({
+      const { error } = await sendEmail({
         from: 'FlexPass <hello@flexpasshq.com>',
         to: [user.email!],
         subject: `[TEST] ${SUBJECT}`,
@@ -111,20 +108,15 @@ export async function POST(request: Request) {
     const recipients = await hostsWithoutLogo();
     if (mode === 'preview') return NextResponse.json({ count: recipients.length });
 
-    let sent = 0;
-    let failed = 0;
-    for (let i = 0; i < recipients.length; i += BATCH) {
-      const chunk = recipients.slice(i, i + BATCH);
-      const { error } = await resend.batch.send(chunk.map(r => ({
-        from: 'FlexPass <hello@flexpasshq.com>',
-        to: [r.email],
-        subject: SUBJECT,
-        html: emailHtml(escapeHtml(r.name)),
-      })));
-      if (error) failed += chunk.length;
-      else sent += chunk.length;
-    }
-    return NextResponse.json({ sent, failed, total: recipients.length });
+    // Batched 100 per request, Brevo fallback when Resend is out of quota.
+    const results = await sendEmailBatch(recipients.map(r => ({
+      from: 'FlexPass <hello@flexpasshq.com>',
+      to: [r.email],
+      subject: SUBJECT,
+      html: emailHtml(escapeHtml(r.name)),
+    })));
+    const failed = results.filter(r => r.error).length;
+    return NextResponse.json({ sent: results.length - failed, failed, total: recipients.length });
   } catch (err) {
     return NextResponse.json({ error: friendlyError(err) }, { status: 500 });
   }

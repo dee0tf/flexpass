@@ -135,8 +135,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY      # Public Supabase anon key (safe to expose)
 NEXT_PUBLIC_PAYSTACK_KEY           # Public Paystack test key
 PAYSTACK_SECRET_KEY                # Secret Paystack key (server-only)
 SUPABASE_SERVICE_ROLE_KEY          # Service role key (server-only, high privileges)
-RESEND_API_KEY                     # Resend email API key
+RESEND_API_KEY                     # Resend email API key (primary sender)
+BREVO_API_KEY                      # Brevo API key — fallback when Resend hits its quota (optional)
 ```
+
+All outgoing email goes through `lib/email.ts` (`sendEmail` / `sendEmailBatch`), never `resend.emails.send` directly: it retries, batches, and falls back to Brevo, logging fallbacks to `payment_events` (source `email`).
 
 ## Theme & Styling
 

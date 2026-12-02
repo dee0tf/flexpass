@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { Resend } from "resend";
 import { sanitizeEmail, isDeliverableEmail } from "@/lib/sanitizeEmail";
 import { logPaymentEvent } from "@/lib/logPaymentEvent";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { sendEmailBatch } from "@/lib/email";
 
 function sanitize(s: string) {
   return String(s).replace(/[<>"']/g, "").slice(0, 2000);
@@ -99,29 +97,20 @@ export async function POST(request: Request) {
     email, reason: "Undeliverable address (non-ASCII or malformed)",
   }));
 
-  // Send in batches of 8 to stay within rate limits
-  for (let i = 0; i < recipients.length; i += 8) {
-    const batch = recipients.slice(i, i + 8);
-    await Promise.all(
-      batch.map(async (email) => {
-        try {
-          // Resend reports rejections (bad address, rate limit, domain) as
-          // { error } without throwing, so check it — otherwise a rejected
-          // email is counted as sent.
-          const { error } = await resend.emails.send({
-            from: "FlexPass <tickets@flexpasshq.com>",
-            to: [email],
-            subject: `${sanitize(event.title)}: ${safeSubject}`,
-            html,
-          });
-          if (error) failed.push({ email, reason: error.message });
-          else sent++;
-        } catch (err) {
-          failed.push({ email, reason: err instanceof Error ? err.message : String(err) });
-        }
-      })
-    );
-  }
+  // One email per attendee, sent through Resend's batch API (100 per request)
+  // with automatic Brevo fallback when Resend is out of quota.
+  const subjectLine = `${sanitize(event.title)}: ${safeSubject}`;
+  const results = await sendEmailBatch(recipients.map((email) => ({
+    from: "FlexPass <tickets@flexpasshq.com>",
+    to: [email],
+    subject: subjectLine,
+    html,
+  })));
+  const viaBrevo = results.filter((r) => r.data?.provider === "brevo").length;
+  results.forEach((r, i) => {
+    if (r.error) failed.push({ email: recipients[i], reason: `${r.error.provider}: ${r.error.message}` });
+    else sent++;
+  });
 
   // Record every send so "did the host email attendees?" is answerable later.
   for (const f of failed) {
@@ -134,7 +123,7 @@ export async function POST(request: Request) {
     source: "send-event-email", eventType: "event_email_sent",
     status: failed.length === 0 ? "success" : "error",
     eventId, message: `Sent ${sent} of ${uniqueEmails.length}: ${safeSubject.slice(0, 150)}`,
-    metadata: { sent, failed: failed.length, total: uniqueEmails.length, hostUserId: user.id },
+    metadata: { sent, viaBrevo, failed: failed.length, total: uniqueEmails.length, hostUserId: user.id },
   });
 
   return NextResponse.json({ sent, failed: failed.length, total: uniqueEmails.length });

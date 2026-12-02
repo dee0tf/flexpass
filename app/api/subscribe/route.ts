@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from "@supabase/supabase-js";
-import { Resend } from 'resend';
+import { sendEmail } from '@/lib/email';
 import { friendlyError } from '@/lib/friendlyError';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 // Use Service Role to insert even if public (extra safety) or just use Anon
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -36,7 +35,7 @@ export async function POST(request: Request) {
         }
 
         // 2. Send Welcome Email via Resend
-        await resend.emails.send({
+        await sendEmail({
             from: 'FlexPass <hello@flexpasshq.com>',
             to: [email],
             subject: "You're on the list 🎟️",
