@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { sanitizeEmail, isDeliverableEmail, UNDELIVERABLE_EMAIL_MESSAGE } from "@/lib/sanitizeEmail";
+import { sanitizeEmail, isDeliverableEmail } from "@/lib/sanitizeEmail";
 import { allowRequest, clientIp } from "@/lib/rateLimit";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { sendEmail } from "@/lib/email";
@@ -19,8 +19,10 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-// Per IP, per event. Generous: a whole venue can share one Wi-Fi/carrier IP.
-const SIGNUP_RATE_LIMIT = { limit: 30, windowSeconds: 600 };
+// Per IP, per event. Deliberately high: Nigerian mobile carriers put many
+// phones behind one public IP (carrier-grade NAT), so a crowd at the venue
+// entrance can look like a single client. Still stops a script flooding it.
+const SIGNUP_RATE_LIMIT = { limit: 150, windowSeconds: 600 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Keeps +, digits; accepts 7–15 digits (covers 080… and +234…). Empty → null. */
@@ -45,7 +47,14 @@ export async function POST(request: Request) {
 
   if (!UUID_RE.test(eventId)) return NextResponse.json({ error: "Event not found" }, { status: 404 });
   if (!name || name.length > 100) return NextResponse.json({ error: "Please enter your name." }, { status: 400 });
-  if (!isDeliverableEmail(email)) return NextResponse.json({ error: UNDELIVERABLE_EMAIL_MESSAGE }, { status: 400 });
+  if (!isDeliverableEmail(email)) {
+    const fancy = /[^\x00-\x7F]/.test(email);
+    return NextResponse.json({
+      error: fancy
+        ? "Please type your email in plain letters (a–z, 0–9). Special fonts or symbols can't receive emails."
+        : "Please enter a valid email address.",
+    }, { status: 400 });
+  }
   if (!phoneOk) return NextResponse.json({ error: "Please enter a valid phone number, or leave it empty." }, { status: 400 });
 
   if (!(await allowRequest(supabase, `event-signup:${eventId}:${clientIp(request)}`, SIGNUP_RATE_LIMIT))) {
@@ -58,9 +67,11 @@ export async function POST(request: Request) {
   // Signing up again at the same event updates their details, not a duplicate.
   const { data: existing } = await supabase
     .from("event_signups").select("id").eq("event_id", eventId).eq("email", email).maybeSingle();
+  // Leave phone out when blank so a repeat sign-up doesn't erase a number
+  // they gave the first time.
   const { error: saveError } = await supabase
     .from("event_signups")
-    .upsert({ event_id: eventId, name, email, phone }, { onConflict: "event_id,email" });
+    .upsert({ event_id: eventId, name, email, ...(phone ? { phone } : {}) }, { onConflict: "event_id,email" });
   if (saveError) {
     console.error("[event-signup] save failed:", saveError.message);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
