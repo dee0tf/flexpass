@@ -10,7 +10,9 @@ import { csvCell, downloadCSV } from "@/lib/exportCsv";
 
 type Signup = { name: string; email: string; phone: string | null; created_at: string };
 
-const SITE_URL = "https://flexpasshq.com";
+// www is the canonical host; the bare domain answers with a redirect, which
+// is a wasted round trip on a weak mobile signal at the venue.
+const SITE_URL = "https://www.flexpasshq.com";
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
