@@ -126,8 +126,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Couldn't load sign-ups. Has the event_signups table been created?" }, { status: 500 });
   }
 
+  // Tell the host which sign-ups are new people and which already hold a
+  // ticket to this event (matched on cleaned, lower-cased email).
+  const { data: tickets } = await fetchAllRows<{ id: string; user_email: string }>(
+    (from, to) => supabase.from("tickets")
+      .select("id, user_email")
+      .eq("event_id", eventId)
+      .in("status", ["valid", "scanned"])
+      .order("id")
+      .range(from, to)
+  );
+  const ticketEmails = new Set(tickets.map(t => sanitizeEmail(t.user_email || "").toLowerCase()));
+
   return NextResponse.json({
     event: { title: event.title, date: event.date, location: event.location },
-    signups,
+    signups: signups.map(s => ({ ...s, hasTicket: ticketEmails.has(s.email) })),
   });
 }

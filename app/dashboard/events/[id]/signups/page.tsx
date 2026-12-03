@@ -8,7 +8,11 @@ import { QRCodeCanvas } from "qrcode.react";
 import { ArrowLeft, Loader2, Download, Printer, Copy, Check, UserPlus, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { csvCell, downloadCSV } from "@/lib/exportCsv";
 
-type Signup = { name: string; email: string; phone: string | null; created_at: string };
+type Signup = { name: string; email: string; phone: string | null; created_at: string; hasTicket: boolean };
+
+// The list refreshes itself while the page is open, so a host watching it at
+// the venue sees new sign-ups arrive without reloading.
+const REFRESH_MS = 15_000;
 
 // www is the canonical host; the bare domain answers with a redirect, which
 // is a wasted round trip on a weak mobile signal at the venue.
@@ -28,10 +32,14 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
   const [signups, setSignups] = useState<Signup[] | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [filter, setFilter] = useState<"all" | "new" | "ticket">("all");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let loaded = false;
+    const load = async () => {
+      if (document.hidden && loaded) return; // don't poll from a background tab
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.push("/login"); return; }
       try {
@@ -40,15 +48,27 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
         });
         const data = await res.json();
         if (cancelled) return;
-        if (!res.ok) { setError(data.error || "Couldn't load sign-ups"); return; }
+        // A failed background refresh keeps the list already on screen.
+        if (!res.ok) { if (!loaded) setError(data.error || "Couldn't load sign-ups"); return; }
+        loaded = true;
+        setError("");
         setEventTitle(String(data.event.title || "").trim());
         setSignups(data.signups);
+        setUpdatedAt(new Date());
       } catch {
-        if (!cancelled) setError("Couldn't load sign-ups. Refresh to try again.");
+        if (!cancelled && !loaded) setError("Couldn't load sign-ups. Refresh to try again.");
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    load();
+    const timer = setInterval(load, REFRESH_MS);
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [eventId, router]);
+
+  const newCount = signups?.filter(s => !s.hasTicket).length ?? 0;
+  const ticketCount = (signups?.length ?? 0) - newCount;
+  const shown = (signups ?? []).filter(s => filter === "all" || (filter === "new" ? !s.hasTicket : s.hasTicket));
 
   const fileBase = (eventTitle || "event").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
@@ -99,8 +119,10 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
 
   const exportCsv = () => {
     if (!signups) return;
-    const rows = [["Name", "Email", "Phone", "Signed up"], ...signups.map(s => [
-      csvCell(s.name), csvCell(s.email), csvCell(s.phone || ""), csvCell(new Date(s.created_at).toLocaleString("en-NG")),
+    const rows = [["Name", "Email", "Phone", "Type", "Signed up"], ...signups.map(s => [
+      csvCell(s.name), csvCell(s.email), csvCell(s.phone || ""),
+      csvCell(s.hasTicket ? "Ticket holder" : "New"),
+      csvCell(new Date(s.created_at).toLocaleString("en-NG")),
     ])];
     downloadCSV(rows, `${fileBase}-signups.csv`);
   };
@@ -156,20 +178,47 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
           <div className="rounded-2xl overflow-hidden" style={card}>
             <div className="px-6 py-4 flex items-center justify-between gap-3"
               style={{ borderBottom: "1px solid var(--card-border)", backgroundColor: "var(--surface-raised)" }}>
-              <span className="flex items-center gap-2 text-sm font-semibold text-theme">
-                <UserPlus size={15} style={{ color: "var(--brand-lavender)" }} />
-                {signups ? `${signups.length} sign-up${signups.length === 1 ? "" : "s"}` : "Sign-ups"}
-              </span>
+              <div className="min-w-0">
+                <span className="flex items-center gap-2 text-sm font-semibold text-theme">
+                  <UserPlus size={15} style={{ color: "var(--brand-lavender)" }} />
+                  {signups ? `${signups.length} sign-up${signups.length === 1 ? "" : "s"}` : "Sign-ups"}
+                </span>
+                {updatedAt && (
+                  <span className="flex items-center gap-1.5 text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                    <span className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ backgroundColor: "#16a34a" }} />
+                    Updates automatically · last {updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
+                  </span>
+                )}
+              </div>
               <button onClick={exportCsv} disabled={!signups || signups.length === 0} className={secondaryBtn} style={secondaryStyle}>
                 <FileSpreadsheet size={15} /> Export CSV
               </button>
             </div>
+            {signups && signups.length > 0 && (
+              <div className="px-6 pt-4 flex flex-wrap gap-2">
+                {([
+                  ["all", `All (${signups.length})`],
+                  ["new", `New people (${newCount})`],
+                  ["ticket", `Ticket holders (${ticketCount})`],
+                ] as const).map(([key, label]) => (
+                  <button key={key} onClick={() => setFilter(key)}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold transition"
+                    style={filter === key
+                      ? { backgroundColor: "var(--brand-indigo)", color: "#fff" }
+                      : { backgroundColor: "var(--surface-raised)", color: "var(--text-secondary)", border: "1px solid var(--card-border)" }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {!signups ? (
               <div className="p-10 flex justify-center"><Loader2 className="animate-spin" style={{ color: "var(--brand-indigo)" }} /></div>
             ) : signups.length === 0 ? (
               <p className="p-10 text-center text-sm text-theme-2">
                 No sign-ups yet. Print the poster or share the link, and new sign-ups will show up here.
               </p>
+            ) : shown.length === 0 ? (
+              <p className="p-10 text-center text-sm text-theme-2">No one in this group yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -182,9 +231,17 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
                     </tr>
                   </thead>
                   <tbody>
-                    {signups.map(s => (
+                    {shown.map(s => (
                       <tr key={s.email} style={{ borderTop: "1px solid var(--card-border)" }}>
-                        <td className="px-6 py-3 text-theme">{s.name}</td>
+                        <td className="px-6 py-3 text-theme">
+                          <span className="block">{s.name}</span>
+                          <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md"
+                            style={s.hasTicket
+                              ? { backgroundColor: "rgba(72,0,130,0.1)", color: "var(--brand-indigo)" }
+                              : { backgroundColor: "rgba(255,183,0,0.18)", color: "#b45309" }}>
+                            {s.hasTicket ? "Ticket holder" : "New"}
+                          </span>
+                        </td>
                         <td className="px-6 py-3 text-theme-2 break-all">{s.email}</td>
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">{s.phone || "—"}</td>
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">
