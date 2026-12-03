@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import CheckInScanner from "@/components/CheckInScanner";
+import AttendancePanel from "@/components/AttendancePanel";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const storageKey = (eventId: string) => `flexpass_scan_code_${eventId}`;
@@ -137,6 +138,12 @@ export default function ScannerAccessPage() {
         title="Door Scanner"
         subtitle="Each QR can only be admitted once — re-scans are blocked."
       />
+      <div className="mt-5">
+        <AttendancePanel
+          events={[{ id: eventId!, title: event.title, date: event.date }]}
+          scanCode={code}
+        />
+      </div>
     </div>
   );
 }

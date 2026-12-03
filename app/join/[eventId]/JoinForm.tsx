@@ -9,9 +9,17 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [adult, setAdult] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
   const [again, setAgain] = useState(false);
+
+  // For a shared phone at the sign-up desk: clear everything for the next guest.
+  const nextPerson = () => {
+    setName(""); setEmail(""); setPhone(""); setAdult(false);
+    setMessage(""); setAgain(false); setStatus("idle");
+    window.scrollTo({ top: 0 });
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,7 +29,7 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
       const res = await fetch("/api/event-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId, name, email, phone }),
+        body: JSON.stringify({ eventId, name, email, phone, adult }),
       });
       const data = await res.json();
       if (!res.ok) { setStatus("error"); setMessage(data.error || "Something went wrong."); return; }
@@ -55,11 +63,18 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
                 : "Thanks for joining. Check your inbox for a welcome email, and enjoy the event!"}
             </p>
           </div>
-          <Link href="/events"
-            className="mt-2 text-sm font-semibold px-6 py-2.5 rounded-xl transition hover:opacity-80 text-white"
-            style={{ backgroundColor: "var(--brand-indigo)" }}>
-            See upcoming events
-          </Link>
+          <div className="mt-2 flex flex-col gap-2.5 w-full max-w-xs">
+            <Link href="/events"
+              className="text-sm font-semibold px-6 py-3 rounded-xl transition hover:opacity-80 text-white"
+              style={{ backgroundColor: "var(--brand-indigo)" }}>
+              See upcoming events
+            </Link>
+            <button onClick={nextPerson}
+              className="text-sm font-semibold px-6 py-3 rounded-xl transition hover:opacity-80"
+              style={{ backgroundColor: "var(--surface-raised)", color: "var(--text-primary)", border: "1px solid var(--card-border)" }}>
+              Sign up next person
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -99,6 +114,17 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
               value={phone} onChange={e => setPhone(e.target.value)} placeholder="0803 123 4567"
               className={inputClass} style={inputStyle} />
           </div>
+
+          <label className="flex items-start gap-3 cursor-pointer select-none">
+            <input type="checkbox" required checked={adult} onChange={e => setAdult(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand-indigo)]" />
+            <span className="text-sm" style={{ color: "var(--text-secondary)" }}>
+              I&apos;m 18 or older
+              <span className="block text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                Under 18? Ask your teacher or a parent to sign up instead.
+              </span>
+            </span>
+          </label>
 
           {status === "error" && (
             <p className="flex items-center gap-2 text-red-500 text-sm bg-red-500/10 px-4 py-2.5 rounded-xl">

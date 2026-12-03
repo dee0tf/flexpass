@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAllRows";
-import { Loader2, UserCheck, UserX, Users, Search, Radio } from "lucide-react";
+import { Loader2, UserCheck, UserX, Users, Search, Radio, CheckCircle2, AlertCircle } from "lucide-react";
 import type { CheckInEvent } from "@/components/CheckInScanner";
 
 type AttendeeRow = {
@@ -14,6 +14,18 @@ type AttendeeRow = {
   status: string;
   checked_in_at: string | null;
 };
+
+// Tickets held by the same person (e.g. a teacher holding a school's batch)
+// are shown as one line with a count, admitted one ticket at a time.
+type Group = { key: string; name: string; email: string; tier: string; ids: string[] };
+
+// Door-staff phones have no Supabase session, so they can't use realtime;
+// they refresh the list on this interval instead.
+const POLL_MS = 10_000;
+// A first tap arms the button; it must be tapped again within this window.
+const CONFIRM_MS = 4_000;
+
+const isIn = (r: AttendeeRow) => r.status === "scanned" || !!r.checked_in_at;
 
 // The event a host most likely wants to watch: one happening today/next,
 // else the most recent past one. `events` comes in date-descending order.
@@ -26,23 +38,58 @@ function defaultEventId(events: CheckInEvent[]): string {
 }
 
 /**
- * Host-side live attendance for one event: how many ticket holders have been
- * admitted vs. not yet, and who. Scans done anywhere (host phone, door-staff
- * link, admin) arrive over Supabase realtime, so the numbers move on their own.
+ * Live attendance for one event: how many ticket holders are in vs. not yet,
+ * and who. Guests without a phone can be admitted from the "Not yet" list:
+ * search their name, tap Admit twice. That goes through /api/checkin like a
+ * scan, so the ticket is still single-use.
+ *
+ * Host/admin (no `scanCode`): reads tickets directly, updates over realtime.
+ * Door staff (`scanCode`): reads via /api/checkin/attendees, polls.
  */
-export default function AttendancePanel({ events }: { events: CheckInEvent[] }) {
+export default function AttendancePanel({ events, scanCode }: { events: CheckInEvent[]; scanCode?: string }) {
   const [pickedId, setPickedId] = useState("");
   const [rows, setRows] = useState<AttendeeRow[]>([]);
   const [loadedFor, setLoadedFor] = useState("");
-  const [tab, setTab] = useState<"in" | "out">("in");
+  const [loadError, setLoadError] = useState("");
+  const [tab, setTab] = useState<"in" | "out">("out");
   const [query, setQuery] = useState("");
+  const [armed, setArmed] = useState("");      // group key awaiting the confirming tap
+  const [admitting, setAdmitting] = useState("");
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const eventId = pickedId || defaultEventId(events);
   const loading = loadedFor !== eventId;
 
+  const loadViaApi = useCallback(async (id: string) => {
+    const res = await fetch("/api/checkin/attendees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId: id, scanCode }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Couldn't load the guest list");
+    return data.attendees as AttendeeRow[];
+  }, [scanCode]);
+
   useEffect(() => {
     if (!eventId) return;
     let cancelled = false;
+
+    if (scanCode) {
+      const refresh = async () => {
+        try {
+          const list = await loadViaApi(eventId);
+          if (!cancelled) { setRows(list); setLoadedFor(eventId); setLoadError(""); }
+        } catch (e) {
+          if (!cancelled) { setLoadedFor(eventId); setLoadError(e instanceof Error ? e.message : "Couldn't load the guest list"); }
+        }
+      };
+      refresh();
+      const timer = setInterval(refresh, POLL_MS);
+      return () => { cancelled = true; clearInterval(timer); };
+    }
+
     (async () => {
       const { data } = await fetchAllRows<AttendeeRow>((from, to) => supabase
         .from("tickets")
@@ -71,25 +118,85 @@ export default function AttendancePanel({ events }: { events: CheckInEvent[] }) 
       .subscribe();
 
     return () => { cancelled = true; supabase.removeChannel(channel); };
-  }, [eventId]);
+  }, [eventId, scanCode, loadViaApi]);
+
+  useEffect(() => () => { if (armTimer.current) clearTimeout(armTimer.current); }, []);
 
   const checkedIn = useMemo(
-    () => rows.filter(r => r.status === "scanned" || r.checked_in_at)
-      .sort((a, b) => (b.checked_in_at || "").localeCompare(a.checked_in_at || "")),
+    () => rows.filter(isIn).sort((a, b) => (b.checked_in_at || "").localeCompare(a.checked_in_at || "")),
     [rows]
   );
-  const notIn = useMemo(
-    () => rows.filter(r => !(r.status === "scanned" || r.checked_in_at))
-      .sort((a, b) => (a.user_name || a.user_email).localeCompare(b.user_name || b.user_email)),
-    [rows]
-  );
+  const notInGroups = useMemo(() => {
+    const groups = new Map<string, Group>();
+    for (const r of rows) {
+      if (isIn(r)) continue;
+      const name = (r.user_name || "").trim();
+      const tier = r.tier_name || "Standard";
+      const key = `${r.user_email.toLowerCase()}|${name.toLowerCase()}|${tier}`;
+      const g = groups.get(key) ?? { key, name, email: r.user_email, tier, ids: [] };
+      g.ids.push(r.id);
+      groups.set(key, g);
+    }
+    return [...groups.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  }, [rows]);
+  const notInCount = rows.length - checkedIn.length;
   const total = rows.length;
   const pct = total ? Math.round((checkedIn.length / total) * 100) : 0;
 
   const q = query.trim().toLowerCase();
-  const list = (tab === "in" ? checkedIn : notIn).filter(r =>
-    !q || (r.user_name || "").toLowerCase().includes(q) || r.user_email.toLowerCase().includes(q)
-  );
+  const matches = (name: string, email: string) => !q || name.toLowerCase().includes(q) || email.toLowerCase().includes(q);
+  const inList = checkedIn.filter(r => matches(r.user_name || "", r.user_email));
+  const outList = notInGroups.filter(g => matches(g.name, g.email));
+
+  const markIn = (id: string, at: string) =>
+    setRows(prev => prev.map(r => r.id === id ? { ...r, status: "scanned", checked_in_at: at } : r));
+
+  const admit = async (g: Group) => {
+    if (admitting) return;
+    if (armed !== g.key) {
+      setArmed(g.key);
+      if (armTimer.current) clearTimeout(armTimer.current);
+      armTimer.current = setTimeout(() => setArmed(""), CONFIRM_MS);
+      return;
+    }
+    setArmed("");
+    setAdmitting(g.key);
+    setNotice(null);
+    const label = g.name || g.email;
+    try {
+      let auth: Record<string, string> = {};
+      let body: Record<string, string> = { ticketId: g.ids[0], eventId };
+      if (scanCode) {
+        body = { ...body, scanCode };
+      } else {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) { setNotice({ ok: false, text: "You're signed out. Sign in again to admit guests." }); return; }
+        auth = { Authorization: `Bearer ${session.access_token}` };
+      }
+      const res = await fetch("/api/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...auth },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid) {
+        markIn(g.ids[0], data.checkedInAt || new Date().toISOString());
+        const left = g.ids.length - 1;
+        setNotice({ ok: true, text: `Admitted ${label}${g.ids.length > 1 ? ` (${left} ticket${left === 1 ? "" : "s"} left)` : ""}` });
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(150);
+      } else if (data.code === "already_checked_in") {
+        // Another door got to this ticket first; show it as in and let them retry.
+        markIn(g.ids[0], data.checkedInAt || new Date().toISOString());
+        setNotice({ ok: false, text: `That ticket for ${label} was just admitted at another door. Tap Admit again if they have more.` });
+      } else {
+        setNotice({ ok: false, text: data.reason || data.error || "Couldn't admit. Try again." });
+      }
+    } catch {
+      setNotice({ ok: false, text: "Couldn't reach the server. Check your connection and try again." });
+    } finally {
+      setAdmitting("");
+    }
+  };
 
   if (events.length === 0) return null;
 
@@ -97,35 +204,41 @@ export default function AttendancePanel({ events }: { events: CheckInEvent[] }) 
     <div className="max-w-lg mx-auto mb-6 rounded-2xl p-5 space-y-4"
       style={{ backgroundColor: "var(--card-bg)", border: "1px solid var(--card-border)" }}>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-bold text-theme">Attendance</h2>
+        <h2 className="font-bold text-theme">Guest list</h2>
         <span className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "#16a34a" }}>
           <Radio size={12} className="animate-pulse" /> Live
         </span>
       </div>
 
-      <select
-        value={eventId}
-        onChange={e => { setPickedId(e.target.value); setQuery(""); }}
-        className="w-full p-3 rounded-xl text-sm"
-        style={{ backgroundColor: "var(--background)", border: "1px solid var(--card-border)", color: "var(--text-primary)" }}
-      >
-        {events.map(ev => (
-          <option key={ev.id} value={ev.id}>
-            {ev.title} — {new Date(ev.date).toLocaleDateString()}
-          </option>
-        ))}
-      </select>
+      {events.length > 1 && (
+        <select
+          value={eventId}
+          onChange={e => { setPickedId(e.target.value); setQuery(""); setNotice(null); }}
+          className="w-full p-3 rounded-xl text-sm"
+          style={{ backgroundColor: "var(--background)", border: "1px solid var(--card-border)", color: "var(--text-primary)" }}
+        >
+          {events.map(ev => (
+            <option key={ev.id} value={ev.id}>
+              {ev.title} — {new Date(ev.date).toLocaleDateString()}
+            </option>
+          ))}
+        </select>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--brand-indigo)" }} />
         </div>
+      ) : loadError ? (
+        <p className="flex items-center gap-2 text-sm text-red-500 bg-red-500/10 rounded-xl px-4 py-3">
+          <AlertCircle size={15} className="shrink-0" /> {loadError}
+        </p>
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             {[
               { label: "Checked in", value: checkedIn.length, color: "#16a34a", icon: UserCheck },
-              { label: "Not yet",    value: notIn.length,     color: "#d97706", icon: UserX },
+              { label: "Not yet",    value: notInCount,       color: "#d97706", icon: UserX },
               { label: "Total",      value: total,            color: "var(--brand-indigo)", icon: Users },
             ].map(s => (
               <div key={s.label} className="rounded-xl py-3" style={{ backgroundColor: "var(--background)" }}>
@@ -147,8 +260,8 @@ export default function AttendancePanel({ events }: { events: CheckInEvent[] }) 
           {total > 0 && (
             <>
               <div className="flex rounded-xl overflow-hidden" style={{ border: "1px solid var(--card-border)" }}>
-                {([["in", `Checked in (${checkedIn.length})`], ["out", `Not yet (${notIn.length})`]] as const).map(([key, label]) => (
-                  <button key={key} onClick={() => setTab(key)}
+                {([["out", `Not yet (${notInCount})`], ["in", `Checked in (${checkedIn.length})`]] as const).map(([key, label]) => (
+                  <button key={key} onClick={() => { setTab(key); setArmed(""); }}
                     className="flex-1 py-2 text-xs font-semibold transition"
                     style={{
                       backgroundColor: tab === key ? "var(--brand-indigo)" : "transparent",
@@ -159,39 +272,91 @@ export default function AttendancePanel({ events }: { events: CheckInEvent[] }) 
                 ))}
               </div>
 
+              {tab === "out" && (
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  No phone? Ask for their name, find it here and tap <b>Admit</b> twice.
+                </p>
+              )}
+
               <div className="relative">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
                 <input
                   value={query}
-                  onChange={e => setQuery(e.target.value)}
+                  onChange={e => { setQuery(e.target.value); setArmed(""); }}
                   placeholder="Search name or email"
-                  className="w-full pl-9 pr-3 py-2 rounded-xl text-sm"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl text-sm"
                   style={{ backgroundColor: "var(--background)", border: "1px solid var(--card-border)", color: "var(--text-primary)" }}
                 />
               </div>
 
-              <ul className="max-h-72 overflow-y-auto divide-y" style={{ borderColor: "var(--card-border)" }}>
-                {list.length === 0 ? (
-                  <li className="py-6 text-center text-sm" style={{ color: "var(--text-muted)" }}>
-                    {q ? "No matches." : tab === "in" ? "No one has checked in yet." : "Everyone is in! 🎉"}
-                  </li>
-                ) : list.map(r => (
-                  <li key={r.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
-                        {r.user_name || r.user_email}
-                      </p>
-                      <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                        {r.tier_name || "Standard"}{r.user_name ? ` · ${r.user_email}` : ""}
-                      </p>
-                    </div>
-                    {r.checked_in_at && (
-                      <span className="text-xs shrink-0 font-semibold" style={{ color: "#16a34a" }}>
-                        {new Date(r.checked_in_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                      </span>
-                    )}
-                  </li>
-                ))}
+              {notice && (
+                <p className={`flex items-start gap-2 text-sm rounded-xl px-3 py-2.5 ${notice.ok ? "" : "text-red-500 bg-red-500/10"}`}
+                  style={notice.ok ? { color: "#16a34a", backgroundColor: "rgba(22,163,74,0.1)" } : undefined}>
+                  {notice.ok ? <CheckCircle2 size={15} className="shrink-0 mt-0.5" /> : <AlertCircle size={15} className="shrink-0 mt-0.5" />}
+                  {notice.text}
+                </p>
+              )}
+
+              <ul className="max-h-96 overflow-y-auto divide-y" style={{ borderColor: "var(--card-border)" }}>
+                {tab === "out" ? (
+                  outList.length === 0 ? (
+                    <li className="py-6 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+                      {q ? "No matches. Check the spelling, or try their email." : "Everyone is in! 🎉"}
+                    </li>
+                  ) : outList.map(g => {
+                    const isArmed = armed === g.key;
+                    const busy = admitting === g.key;
+                    return (
+                      <li key={g.key} className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
+                            {g.name || g.email}
+                            {g.ids.length > 1 && (
+                              <span className="ml-2 text-xs font-bold px-1.5 py-0.5 rounded-md"
+                                style={{ backgroundColor: "rgba(72,0,130,0.1)", color: "var(--brand-indigo)" }}>
+                                {g.ids.length} tickets
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
+                            {g.tier}{g.name ? ` · ${g.email}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => admit(g)}
+                          disabled={!!admitting}
+                          className="shrink-0 min-w-[92px] px-3 py-2 rounded-xl text-xs font-bold text-white transition disabled:opacity-50 flex items-center justify-center"
+                          style={{ backgroundColor: isArmed ? "#16a34a" : "var(--brand-indigo)" }}>
+                          {busy ? <Loader2 size={14} className="animate-spin" />
+                            : isArmed ? "Tap to confirm"
+                            : g.ids.length > 1 ? "Admit 1" : "Admit"}
+                        </button>
+                      </li>
+                    );
+                  })
+                ) : (
+                  inList.length === 0 ? (
+                    <li className="py-6 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+                      {q ? "No matches." : "No one has checked in yet."}
+                    </li>
+                  ) : inList.map(r => (
+                    <li key={r.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
+                          {r.user_name || r.user_email}
+                        </p>
+                        <p className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
+                          {r.tier_name || "Standard"}{r.user_name ? ` · ${r.user_email}` : ""}
+                        </p>
+                      </div>
+                      {r.checked_in_at && (
+                        <span className="text-xs shrink-0 font-semibold" style={{ color: "#16a34a" }}>
+                          {new Date(r.checked_in_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                        </span>
+                      )}
+                    </li>
+                  ))
+                )}
               </ul>
             </>
           )}

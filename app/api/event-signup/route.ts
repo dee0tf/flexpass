@@ -35,7 +35,7 @@ function cleanPhone(raw: unknown): { phone: string | null; ok: boolean } {
 }
 
 export async function POST(request: Request) {
-  let body: { eventId?: unknown; name?: unknown; email?: unknown; phone?: unknown };
+  let body: { eventId?: unknown; name?: unknown; email?: unknown; phone?: unknown; adult?: unknown };
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
@@ -56,6 +56,11 @@ export async function POST(request: Request) {
     }, { status: 400 });
   }
   if (!phoneOk) return NextResponse.json({ error: "Please enter a valid phone number, or leave it empty." }, { status: 400 });
+  // Children's data needs a parent's consent under the NDPA, so this list is
+  // adults only; students' details go through their teacher instead.
+  if (body.adult !== true) {
+    return NextResponse.json({ error: "Sign-ups are for people 18 or older. If you're under 18, ask your teacher or a parent to sign up instead." }, { status: 400 });
+  }
 
   if (!(await allowRequest(supabase, `event-signup:${eventId}:${clientIp(request)}`, SIGNUP_RATE_LIMIT))) {
     return NextResponse.json({ error: "Too many sign-ups from your network — please wait a few minutes and try again." }, { status: 429 });
