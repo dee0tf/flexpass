@@ -54,6 +54,7 @@ export default function AttendancePanel({ events, scanCode }: { events: CheckInE
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"in" | "out">("out");
   const [view, setView] = useState<"tickets" | "signups">("tickets");
+  const [signupsIn, setSignupsIn] = useState(0);
   const [query, setQuery] = useState("");
   const [armed, setArmed] = useState("");      // group key awaiting the confirming tap
   const [admitting, setAdmitting] = useState("");
@@ -227,6 +228,18 @@ export default function AttendancePanel({ events, scanCode }: { events: CheckInE
         </select>
       )}
 
+      {!loading && !loadError && (
+        <div className="flex items-baseline justify-between gap-3 rounded-xl px-4 py-3" style={{ backgroundColor: "rgba(22,163,74,0.08)" }}>
+          <span className="text-sm font-semibold" style={{ color: "var(--text-secondary)" }}>In the venue</span>
+          <span className="text-right">
+            <span className="text-2xl font-bold" style={{ color: "#16a34a" }}>{(checkedIn.length + signupsIn).toLocaleString()}</span>
+            <span className="block text-[11px]" style={{ color: "var(--text-muted)" }}>
+              {checkedIn.length.toLocaleString()} ticket{checkedIn.length === 1 ? "" : "s"} · {signupsIn.toLocaleString()} venue sign-up{signupsIn === 1 ? "" : "s"}
+            </span>
+          </span>
+        </div>
+      )}
+
       <div className="flex gap-1 p-1 rounded-xl" style={{ backgroundColor: "var(--background)", border: "1px solid var(--card-border)" }}>
         {([["tickets", "Ticket holders"], ["signups", "Venue sign-ups"]] as const).map(([key, label]) => (
           <button key={key} onClick={() => { setView(key); setArmed(""); setNotice(null); }}
@@ -239,9 +252,14 @@ export default function AttendancePanel({ events, scanCode }: { events: CheckInE
         ))}
       </div>
 
-      {view === "signups" ? (
-        eventId ? <SignupsDoorList key={eventId} eventId={eventId} scanCode={scanCode} /> : null
-      ) : loading ? (
+      {/* Stays mounted on the Ticket holders view so "In the venue" keeps counting sign-ups. */}
+      {eventId && (
+        <div className={view === "signups" ? "" : "hidden"}>
+          <SignupsDoorList key={eventId} eventId={eventId} scanCode={scanCode} onEnteredCount={setSignupsIn} />
+        </div>
+      )}
+
+      {view === "signups" ? null : loading ? (
         <div className="flex justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--brand-indigo)" }} />
         </div>

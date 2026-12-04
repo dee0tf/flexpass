@@ -15,6 +15,8 @@ export default function MyEventsPage() {
   const [duplicated, setDuplicated] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
   const [attendance, setAttendance] = useState<Record<string, { in: number; total: number }>>({});
+  // Venue sign-ups let in at the door (not ticket holders), per event.
+  const [signupsIn, setSignupsIn] = useState<Record<string, number>>({});
   const showToast = useCallback((message: string, type: ToastType = "error") => {
     setToast({ message, type });
   }, []);
@@ -51,6 +53,15 @@ export default function MyEventsPage() {
         if (t.status === "scanned") c.in += 1;
       }
       setAttendance(counts);
+
+      try {
+        const res = await fetch("/api/dashboard/signup-attendance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session!.access_token}` },
+          body: JSON.stringify({ eventIds: data.map(e => e.id) }),
+        });
+        if (res.ok) setSignupsIn((await res.json()).counts || {});
+      } catch { /* the cards still show ticket check-ins */ }
     }
   }
 
@@ -127,16 +138,25 @@ export default function MyEventsPage() {
                 <MapPin size={14} />
                 <span className="truncate">{event.location}</span>
               </div>
-              {attendance[event.id] && (
-                <div className="flex items-center gap-2 text-sm mt-1">
-                  <UserCheck size={14} style={{ color: "#16a34a" }} />
-                  <span className="text-theme-2">
-                    <strong style={{ color: "#16a34a" }}>{attendance[event.id].in}</strong> checked in
-                    {" · "}
-                    <strong style={{ color: "#d97706" }}>{attendance[event.id].total - attendance[event.id].in}</strong> not yet
-                  </span>
-                </div>
-              )}
+              {(attendance[event.id] || signupsIn[event.id]) && (() => {
+                const a = attendance[event.id] ?? { in: 0, total: 0 };
+                const fromSignups = signupsIn[event.id] ?? 0;
+                return (
+                  <div className="flex items-start gap-2 text-sm mt-1">
+                    <UserCheck size={14} className="mt-0.5 shrink-0" style={{ color: "#16a34a" }} />
+                    <span className="text-theme-2">
+                      <strong style={{ color: "#16a34a" }}>{a.in + fromSignups}</strong> checked in
+                      {" · "}
+                      <strong style={{ color: "#d97706" }}>{a.total - a.in}</strong> not yet
+                      {fromSignups > 0 && (
+                        <span className="block text-xs" style={{ color: "var(--text-muted)" }}>
+                          incl. {fromSignups} venue sign-up{fromSignups === 1 ? "" : "s"} (no ticket)
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="mt-4 pt-4 border-t border-slate-100 flex gap-2">
                 <Link

@@ -24,7 +24,12 @@ const CONFIRM_MS = 4_000;
  * find people who signed up and mark them entered (tap twice).
  * Host/admin: session token. Door staff: the event's access code.
  */
-export default function SignupsDoorList({ eventId, scanCode }: { eventId: string; scanCode?: string }) {
+export default function SignupsDoorList({ eventId, scanCode, onEnteredCount }: {
+  eventId: string;
+  scanCode?: string;
+  /** Sign-ups let in from this list (ticket holders excluded: they count as tickets). */
+  onEnteredCount?: (n: number) => void;
+}) {
   const [rows, setRows] = useState<SignupRow[]>([]);
   const [loadedFor, setLoadedFor] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -80,6 +85,8 @@ export default function SignupsDoorList({ eventId, scanCode }: { eventId: string
     [rows]
   );
   const notIn = useMemo(() => rows.filter(r => !r.entered_at), [rows]);
+  const enteredCount = useMemo(() => rows.filter(r => r.entered_at && !r.hasTicket).length, [rows]);
+  useEffect(() => { onEnteredCount?.(enteredCount); }, [enteredCount, onEnteredCount]);
 
   const q = query.trim().toLowerCase();
   const matches = (r: SignupRow) =>
@@ -199,6 +206,10 @@ export default function SignupsDoorList({ eventId, scanCode }: { eventId: string
                 </div>
                 {r.entered_at ? (
                   <span className="text-xs shrink-0 font-semibold" style={{ color: "#16a34a" }}>{fmtTime(r.entered_at)}</span>
+                ) : r.hasTicket ? (
+                  <span className="text-xs shrink-0 text-right leading-tight" style={{ color: "var(--text-muted)" }}>
+                    Scan their<br />ticket
+                  </span>
                 ) : (
                   <button onClick={() => enter(r)} disabled={!!busy}
                     className="shrink-0 min-w-[92px] px-3 py-2 rounded-xl text-xs font-bold text-white transition disabled:opacity-50 flex items-center justify-center"

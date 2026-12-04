@@ -113,9 +113,9 @@ export async function GET(request: Request) {
   if (!event || (event.user_id !== user.id && !isAdmin))
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
 
-  const { data: signups, error } = await fetchAllRows<{ name: string; email: string; phone: string | null; created_at: string }>(
+  const { data: signups, error } = await fetchAllRows<{ name: string; email: string; phone: string | null; created_at: string; entered_at: string | null }>(
     (from, to) => supabase.from("event_signups")
-      .select("name, email, phone, created_at")
+      .select("name, email, phone, created_at, entered_at")
       .eq("event_id", eventId)
       .order("created_at", { ascending: false })
       .order("id")

@@ -8,7 +8,7 @@ import { QRCodeCanvas } from "qrcode.react";
 import { ArrowLeft, Loader2, Download, Printer, Copy, Check, UserPlus, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { csvCell, downloadCSV } from "@/lib/exportCsv";
 
-type Signup = { name: string; email: string; phone: string | null; created_at: string; hasTicket: boolean };
+type Signup = { name: string; email: string; phone: string | null; created_at: string; entered_at: string | null; hasTicket: boolean };
 
 // The list refreshes itself while the page is open, so a host watching it at
 // the venue sees new sign-ups arrive without reloading.
@@ -119,10 +119,11 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
 
   const exportCsv = () => {
     if (!signups) return;
-    const rows = [["Name", "Email", "Phone", "Type", "Signed up"], ...signups.map(s => [
+    const rows = [["Name", "Email", "Phone", "Type", "Signed up", "Let in at door"], ...signups.map(s => [
       csvCell(s.name), csvCell(s.email), csvCell(s.phone || ""),
       csvCell(s.hasTicket ? "Ticket holder" : "New"),
       csvCell(new Date(s.created_at).toLocaleString("en-NG")),
+      csvCell(s.entered_at ? new Date(s.entered_at).toLocaleString("en-NG") : ""),
     ])];
     downloadCSV(rows, `${fileBase}-signups.csv`);
   };
@@ -228,6 +229,7 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
                       <th className="px-6 py-3 font-semibold">Email</th>
                       <th className="px-6 py-3 font-semibold">Phone</th>
                       <th className="px-6 py-3 font-semibold whitespace-nowrap">Signed up</th>
+                      <th className="px-6 py-3 font-semibold whitespace-nowrap">At the door</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -246,6 +248,17 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">{s.phone || "—"}</td>
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">
                           {new Date(s.created_at).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                        </td>
+                        <td className="px-6 py-3 whitespace-nowrap">
+                          {s.entered_at ? (
+                            <span className="text-xs font-semibold" style={{ color: "#16a34a" }}>
+                              Let in via sign-up · {new Date(s.entered_at).toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}
+                            </span>
+                          ) : s.hasTicket ? (
+                            <span className="text-xs text-theme-2">Uses their ticket</span>
+                          ) : (
+                            <span className="text-xs text-theme-2">Not yet</span>
+                          )}
                         </td>
                       </tr>
                     ))}

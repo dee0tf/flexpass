@@ -19,7 +19,16 @@ const db = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-type SignupRow = { name: string; email: string; phone: string | null; created_at: string; entered_at: string | null };
+async function holdsTicket(eventId: string, email: string) {
+  // ilike for case; escape its wildcards (emails can contain "_").
+  const { count } = await db.from("tickets")
+    .select("id", { count: "exact", head: true })
+    .eq("event_id", eventId).in("status", ["valid", "scanned"])
+    .ilike("user_email", email.replace(/[\\%_]/g, "\\$&"));
+  return (count ?? 0) > 0;
+}
+
+type SignupRow ={ name: string; email: string; phone: string | null; created_at: string; entered_at: string | null };
 
 export async function POST(request: Request) {
   let body: { eventId?: unknown; scanCode?: unknown; enterEmail?: unknown };
@@ -34,6 +43,11 @@ export async function POST(request: Request) {
 
   if (typeof body.enterEmail === "string") {
     const email = body.enterEmail.toLowerCase();
+    // Ticket holders are admitted with their ticket, so attendance counts
+    // each person once.
+    if (await holdsTicket(eventId, email)) {
+      return NextResponse.json({ ok: false, code: "has_ticket", error: "They have a ticket. Scan it, or admit them under Ticket holders." }, { status: 409 });
+    }
     // Only flips a row that isn't in yet, so two doors can't both "admit" them.
     const { data: updated, error } = await db
       .from("event_signups")
