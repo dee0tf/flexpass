@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { Loader2, UserCheck, UserX, Users, Search, Radio, CheckCircle2, AlertCircle } from "lucide-react";
 import type { CheckInEvent } from "@/components/CheckInScanner";
+import SignupsDoorList from "@/components/SignupsDoorList";
 
 type AttendeeRow = {
   id: string;
@@ -52,6 +53,7 @@ export default function AttendancePanel({ events, scanCode }: { events: CheckInE
   const [loadedFor, setLoadedFor] = useState("");
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"in" | "out">("out");
+  const [view, setView] = useState<"tickets" | "signups">("tickets");
   const [query, setQuery] = useState("");
   const [armed, setArmed] = useState("");      // group key awaiting the confirming tap
   const [admitting, setAdmitting] = useState("");
@@ -225,7 +227,21 @@ export default function AttendancePanel({ events, scanCode }: { events: CheckInE
         </select>
       )}
 
-      {loading ? (
+      <div className="flex gap-1 p-1 rounded-xl" style={{ backgroundColor: "var(--background)", border: "1px solid var(--card-border)" }}>
+        {([["tickets", "Ticket holders"], ["signups", "Venue sign-ups"]] as const).map(([key, label]) => (
+          <button key={key} onClick={() => { setView(key); setArmed(""); setNotice(null); }}
+            className="flex-1 py-2 rounded-lg text-sm font-semibold transition"
+            style={view === key
+              ? { backgroundColor: "var(--brand-indigo)", color: "#fff" }
+              : { color: "var(--text-muted)", backgroundColor: "transparent" }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "signups" ? (
+        eventId ? <SignupsDoorList key={eventId} eventId={eventId} scanCode={scanCode} /> : null
+      ) : loading ? (
         <div className="flex justify-center py-6">
           <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--brand-indigo)" }} />
         </div>
