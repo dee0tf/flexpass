@@ -42,7 +42,7 @@ The application manages these key Supabase tables:
 - **events** — Event listings (title, date, price, organizer, category, image)
 - **ticket_tiers** — Dynamic pricing tiers per event (name, price, quantity_available)
 - **tickets** — Individual ticket records (event_id, user_email, status, QR code)
-- **bank_accounts** — Bank details + Paystack subaccount/recipient info for hosts
+- **bank_accounts** — Host bank details (+ Paystack transfer recipient code) for withdrawals
 - **payouts** — Withdrawal requests from hosts (status: pending/paid/failed)
 - **newsletter_subscribers** — Email subscribers
 - **delete_requests** — Admin-managed event deletion requests (status: pending/approved/rejected)
@@ -74,7 +74,6 @@ The application manages these key Supabase tables:
 **Payment & Paystack Integration:**
 - `POST /api/verify-payment` — Verify Paystack transaction, create ticket record
 - `POST /api/paystack/webhook` — Paystack webhook handler (charge.success, transfer.success/failed)
-- `POST /api/paystack/subaccount` — Create Paystack subaccount for host
 - `POST /api/paystack/transfer` — Initiate withdrawal transfer to host bank account
 - `POST /api/paystack/resolve-account` — Resolve bank account number to validate
 

@@ -80,7 +80,6 @@ export default function CheckoutModal({
   const [isSaving, setIsSaving] = useState(false);
   const [paystackActive, setPaystackActive] = useState(false);
   const [selectedTier, setSelectedTier] = useState<TicketTier | null>(null);
-  const [subaccountCode, setSubaccountCode] = useState<string | null>(null);
   const [referralCode, setReferralCode] = useState<string | null>(null);
   // Discount code. `applied` is only a preview; /api/ticket-hold re-checks it
   // and fixes the real price when the buyer taps Pay.
@@ -131,12 +130,6 @@ export default function CheckoutModal({
     }
   }, [open, eventId]);
 
-  useEffect(() => {
-    fetch(`/api/event-subaccount?eventId=${eventId}`)
-      .then(r => r.json())
-      .then(d => setSubaccountCode(d.subaccount_code || null))
-      .catch(() => {});
-  }, [eventId]);
 
   useEffect(() => {
     if (tiers.length === 1) setSelectedTier(tiers[0]);
@@ -361,7 +354,6 @@ export default function CheckoutModal({
       // Informational only. The price comes from the server-side hold.
       discount_code: applied?.code || null,
     },
-    ...(subaccountCode ? { subaccount: subaccountCode, bearer: "subaccount" } : {}),
   };
   const initializePayment = usePaystackPayment(paystackConfig);
 

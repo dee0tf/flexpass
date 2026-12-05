@@ -160,13 +160,6 @@ export default function SignupPage() {
           account_name: accountName,
           recipient_code: null,
         }, { onConflict: "user_id" });
-
-        if (data.session) {
-          fetch("/api/paystack/subaccount", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${data.session.access_token}` },
-          }).catch(() => {});
-        }
       }
 
       if (!data.session) { setEmailSent(true); return; }
