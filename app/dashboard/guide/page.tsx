@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Rocket, Calendar, BarChart2, Users, ScanLine, Wallet,
-  CheckCircle2, Lightbulb, Play, ChevronRight, ArrowRight, BookOpen,
+  CheckCircle2, Lightbulb, Play, ChevronRight, ArrowRight, BookOpen, Tag, Mail, QrCode,
 } from "lucide-react";
 
 // ── Swap these YouTube video IDs once you've recorded your walkthroughs ──
@@ -12,7 +12,10 @@ const VIDEO_IDS: Record<string, string> = {
   "getting-started": "1sHi300ZQHs",
   "creating-event":  "REPLACE_VIDEO_ID",
   "ticket-tiers":    "REPLACE_VIDEO_ID",
+  "discounts":       "REPLACE_VIDEO_ID",
   "promoters":       "REPLACE_VIDEO_ID",
+  "managing":        "REPLACE_VIDEO_ID",
+  "signups":         "REPLACE_VIDEO_ID",
   "checkin":         "REPLACE_VIDEO_ID",
   "wallet":          "REPLACE_VIDEO_ID",
   "analytics":       "REPLACE_VIDEO_ID",
@@ -38,28 +41,32 @@ const sections: Section[] = [
     accent: "#9F67FE",
     badge: "Start here",
     description:
-      "Set up your FlexPass account and navigate the host dashboard before you create your first event.",
+      "Set up your account once, and every event you create will look professional and send you the right alerts.",
     steps: [
       {
         title: "Create your account",
-        body: "Sign up at flexpass.ng with an active email — ticket receipts and payout notifications go here, so make it one you check regularly.",
+        body: "Sign up on flexpasshq.com with an email you check often. Sale alerts and payout updates go to this address.",
       },
       {
         title: "Complete your profile",
-        body: "Go to Dashboard → Settings and add your display name and profile photo. This is what attendees see on your event page.",
+        body: "Go to Dashboard → Settings. Add your full name and an Organizer display name (e.g. \"Lagos Vibes Collective\"). The display name is what guests see on your events and tickets.",
       },
       {
-        title: "Explore the dashboard",
-        body: "Your overview shows Total Revenue, Tickets Sold, and active Events in real time. Every number updates the moment a ticket is purchased.",
+        title: "Add your brand logo",
+        body: "In Settings, upload your logo and tick \"Show my logo in FlexPass's Trusted by section\" to appear on the FlexPass homepage.",
       },
       {
-        title: "Bookmark your dashboard",
-        body: "Save the dashboard link to your home screen. You'll check it constantly — before, during, and after every event.",
+        title: "Turn on sale alerts",
+        body: "In Settings, turn on Browser Notifications for a pop-up the moment someone buys a ticket (while your dashboard is open), and choose your email notifications for new sales and payout updates.",
+      },
+      {
+        title: "Add your bank details",
+        body: "Go to Dashboard → Wallet and save your bank account before your first event goes on sale, so you can withdraw as soon as tickets sell.",
       },
     ],
     tips: [
-      "Use a dedicated or business email to keep event communications separate from personal mail.",
-      "Enable browser notifications for instant alerts when a ticket is sold.",
+      "The Verified Host badge shows on your events and builds trust with buyers. FlexPass gives it to hosts it has checked, so contact us to be considered.",
+      "Lost a phone or shared your login? Settings → Sign out of all devices ends every session.",
     ],
   },
   {
@@ -69,113 +76,213 @@ const sections: Section[] = [
     accent: "#FFB700",
     badge: "Core skill",
     description:
-      "Walk through the full event creation flow — from filling in details to going live and sharing your link.",
+      "One form covers your event and its tickets. Publish it, and it's live straight away.",
     steps: [
       {
         title: "Click 'Host an Event'",
-        body: "From the homepage or your dashboard, click 'Host an Event' to open the event creation form.",
+        body: "From the homepage, or New Event on your dashboard.",
       },
       {
         title: "Fill in your event details",
-        body: "Add the title, date & time, venue (use the location picker for accuracy), category, and a description that sells the vibe — not just the logistics.",
+        body: "Title, organizer name, date and start time, category, and a description that sells the experience: who's performing, the vibe, the dress code, what's included.",
       },
       {
-        title: "Upload a great cover image",
-        body: "Use a high-quality banner at 16:9 ratio (minimum 1200×675px). A strong visual is the biggest factor in whether someone clicks your event on the listings page.",
+        title: "Choose how to show the venue",
+        body: "Public shows the address to everyone. Pay to Reveal hides it until someone has a ticket. TBA lets you open sales before the venue is confirmed.",
       },
       {
-        title: "Add your ticket tiers",
-        body: "Create at least one tier — name it (Regular, VIP, Early Bird), set the price in NGN, and cap the quantity. Add as many tiers as you need.",
+        title: "Upload a cover image",
+        body: "A wide 16:9 banner (at least 1200×675) looks best on event cards. A strong image is the biggest reason people click.",
       },
       {
-        title: "Publish your event",
-        body: "Click 'Publish Event' and it goes live immediately on flexpass.ng/events — searchable by category, name, and date right away.",
+        title: "Add ticket types and publish",
+        body: "Add at least one ticket type (see Ticket Types), then click Publish. Public events appear in Browse Events and search at once.",
       },
       {
         title: "Share the link",
-        body: "Copy your event link from the event page. Drop it in WhatsApp groups, Instagram Stories, and TikTok captions to drive your first wave of sales.",
+        body: "Copy the link from the success screen, or Edit → Copy shareable link. Post it on WhatsApp, Instagram, TikTok and X.",
       },
     ],
     tips: [
-      "Urgency in tier names converts — 'Early Bird (48 hrs only)' beats 'Regular' every time.",
-      "Set quantity limits per tier to create scarcity, even if your venue holds thousands.",
-      "You can edit event details after publishing, except the event date once tickets have been sold.",
+      "Venue was TBA? Go to Edit → Location, switch to Public or Pay to Reveal and type the address. Pages and tickets update at once, but nobody is notified, so use Email attendees and social media.",
+      "Tick 'Make this a private / secret event' for invite-only events: they're hidden from the homepage, Browse Events and search, and only people with the link can buy.",
+      "Running a series? My Events → Duplicate copies an event with its ticket types.",
+      "Use 'Stop selling tickets on' to close all sales at a set time.",
     ],
   },
   {
     id: "ticket-tiers",
     icon: BarChart2,
-    label: "Ticket Tiers",
+    label: "Ticket Types",
     accent: "#48B2FF",
     badge: "Maximise revenue",
     description:
-      "Layer multiple pricing tiers to capture every segment of your audience — from early adopters to last-minute VIPs.",
+      "Add as many ticket types as you like. Quick-add buttons create Early Bird, Regular, VIP, Table of 5 and Sponsored.",
     steps: [
       {
-        title: "Open Dashboard → My Events → Edit",
-        body: "From My Events, click Edit on your event and scroll to the Ticket Tiers section.",
+        title: "Regular",
+        body: "One ticket, one person, one QR code. Use it for Early Bird, Regular, VIP or free entry (set the price to ₦0).",
       },
       {
-        title: "Add a new tier",
-        body: "Click 'Add Tier'. Name it, price it in NGN, set the quantity available, and save. Repeat for every tier you want.",
+        title: "Table / Bundle",
+        body: "The buyer pays once for a set number of people (e.g. a table of 5) and gets a separate QR code for each person. Set the price per table, people per table, and how many tables.",
       },
       {
-        title: "Layer your pricing strategy",
-        body: "A proven structure: Early Bird (low price, limited quantity) → Regular → VIP. Early Bird sells out fast and creates social proof that pushes later buyers off the fence.",
+        title: "Group",
+        body: "The buyer picks their own headcount, priced per ticket. You can set a minimum number of tickets and a bulk discount, e.g. 10% off each ticket at 10 or more. Great for schools, churches and companies.",
       },
       {
-        title: "Cap every tier",
-        body: "Always set a quantity cap per tier — even if your venue holds 2,000. Caps make each tier feel exclusive and push buyers to act faster.",
+        title: "Sponsored",
+        body: "Hidden from the public. You give these out yourself from the event's edit page, for giveaways, partners, press or artists' guests. The ticket keeps its value; the guest just doesn't pay.",
       },
       {
-        title: "Create a free tier",
-        body: "Set price to ₦0 for guestlist slots, press passes, or partner invites. Attendees claim a real QR-coded ticket — no payment flow, no awkward door lists.",
+        title: "Fine-tune each type",
+        body: "Every type has a name, price, quantity, an optional end date (perfect for Early Bird), and an optional description shown to buyers, so spell out VIP perks.",
+      },
+      {
+        title: "Know who pays the fee",
+        body: "FlexPass adds a 5% service fee on top for the buyer: a ₦10,000 ticket costs the buyer ₦10,500, and your earnings count from the ₦10,000. Free tickets have no fee. Want a round checkout price? Use 'Set what buyers pay at checkout (fee included)'.",
       },
     ],
     tips: [
-      "Don't undercharge. Research what similar events in your city charge and match or exceed it.",
-      "Your VIP tier should clearly state the perks (front row, drinks, lounge) — buyers won't pay 3× without a reason.",
-      "Free tiers still generate a ticket record and QR code — perfect for headcount tracking on comp lists.",
+      "Layer your prices: a small, cheap Early Bird → Regular → VIP. Early Bird sell-outs create buzz.",
+      "Cap quantities even if the venue is big. Limited numbers push people to buy sooner.",
+      "A ticket type that has sold tickets can't be removed. To stop selling it, lower its quantity to the number already sold.",
+    ],
+  },
+  {
+    id: "discounts",
+    icon: Tag,
+    label: "Discount Codes",
+    accent: "#FF8A3D",
+    badge: "Promos",
+    description:
+      "Run promotions like Black Friday, student deals or influencer codes. Buyers type the code at checkout.",
+    steps: [
+      {
+        title: "Open My Events → Edit → Discount Codes",
+        body: "Click New code. Codes are 3 to 20 characters: letters, numbers, - or _ (e.g. BLACKFRIDAY).",
+      },
+      {
+        title: "Set the discount",
+        body: "Choose how much comes off the ticket price. The 5% fee is worked out on the discounted price.",
+      },
+      {
+        title: "Limit it (optional)",
+        body: "Set start and end times (e.g. Friday 00:00 to Monday 23:59), a maximum number of tickets (a table counts as one), ticket types to exclude, and 'One use per person' (one order per email).",
+      },
+      {
+        title: "Decide on stacking",
+        body: "'Add on top of group bulk discounts': off gives buyers whichever discount is bigger; on takes the code off the already-discounted group price.",
+      },
+    ],
+    tips: [
+      "Give each influencer their own code (e.g. TOLU10). Together with promoter links, you'll see exactly who drives sales.",
+      "Codes don't work on Sponsored tickets.",
     ],
   },
   {
     id: "promoters",
     icon: Users,
-    label: "Working with Promoters",
+    label: "Promoters",
     accent: "#FF6B6B",
     badge: "Grow your sales",
     description:
-      "Manage your promotional team, track referral sales in real time, and reward your top performers.",
+      "Give your street team and influencers their own tracked links, and see exactly how many tickets each one drives.",
     steps: [
       {
         title: "Go to Dashboard → Promoters",
-        body: "The Promoters tab is your hub for managing anyone selling tickets on your behalf — street teams, influencers, brand ambassadors.",
+        body: "Choose the event you want to promote.",
       },
       {
         title: "Add a promoter",
-        body: "Click 'Add Promoter', enter their name and email. They receive an invite linking them to your event as an official seller.",
+        body: "Click Add Promoter and type their name (e.g. \"Kemi\" or \"Tunde Lagos\").",
       },
       {
-        title: "Share their unique link",
-        body: "Each promoter gets a unique referral link for your event. Every ticket sold through that link is automatically attributed to them — no manual tracking needed.",
+        title: "Send them their link",
+        body: "Each promoter gets a unique link like flexpasshq.com/events/…?ref=kemi42. Copy it and send it to them yourself.",
       },
       {
-        title: "Monitor in real time",
-        body: "The dashboard shows tickets sold, revenue generated, and conversion rate per promoter as sales happen — so you always know who's performing.",
+        title: "Watch the numbers",
+        body: "Every ticket bought through a link is credited to that promoter. You see tickets and revenue per promoter, plus totals for all promoters. Analytics also shows where your buyers come from.",
       },
       {
-        title: "Identify your best sellers",
-        body: "Use the leaderboard to spot who's crushing it. These are the people to front-line for your next event — better commission, exclusives, and earlier access.",
-      },
-      {
-        title: "Settle commissions",
-        body: "Agree commission terms before the event (e.g. ₦500 per ticket sold), then pay manually via bank transfer based on their attributed sales shown in the dashboard.",
+        title: "Pay commission",
+        body: "Commission is between you and your promoter. Agree the rate before the event (e.g. ₦500 per ticket) and pay them yourself based on these numbers.",
       },
     ],
     tips: [
-      "Brief promoters on the event vibe, dress code, and tier details — an uninformed promoter is a wasted resource.",
-      "Give top promoters an exclusive Early Bird link — it motivates them to push tickets hard in the first 48 hours.",
-      "Check the promoters tab daily in the 72 hours before the event; that's when the final push matters most.",
+      "Brief promoters on the vibe, dress code and ticket types. An informed promoter sells more.",
+      "Check this page daily in the last 72 hours before the event, when the final push matters most.",
+    ],
+  },
+  {
+    id: "managing",
+    icon: Mail,
+    label: "Managing Your Event",
+    accent: "#00B8D9",
+    badge: "After launch",
+    description:
+      "Everything about one event lives on its edit page: My Events → Edit.",
+    steps: [
+      {
+        title: "Edit anything",
+        body: "Change the title, description, image, date, time, venue, category, private setting and ticket types. Changes go live on the event page as soon as you save.",
+      },
+      {
+        title: "Email attendees",
+        body: "Edit → Email attendees (or from Overview). Send to all ticket types or only some (e.g. only VIP). Send a test to yourself first, then send it to everyone.",
+      },
+      {
+        title: "Download your attendee list",
+        body: "Each ticket type has Download CSV, and Overview has Export CSV. Keep a copy before event day in case the venue's internet is poor.",
+      },
+      {
+        title: "Give out Sponsored tickets",
+        body: "Add a Sponsored ticket type and save. Then open Issue Sponsored Ticket, enter the guest's name and email, and issue up to 10 at a time. They get their ticket by email like a buyer.",
+      },
+      {
+        title: "Delete an event",
+        body: "Events can't be deleted directly because buyers may hold tickets. Click Request to Delete, give a reason, and FlexPass reviews it within 24–48 hours.",
+      },
+    ],
+    tips: [
+      "If an organizer cancels an event, ticket holders are entitled to a full refund of the ticket price. Talk to FlexPass before cancelling.",
+    ],
+  },
+  {
+    id: "signups",
+    icon: QrCode,
+    label: "Venue Sign-ups",
+    accent: "#E05BD0",
+    badge: "Grow your list",
+    description:
+      "Collect the details of everyone at your venue, including people without a ticket, with a QR poster.",
+    steps: [
+      {
+        title: "Open My Events → Edit → Sign-ups",
+        body: "Print poster for an A4 poster with your QR code, Download the QR image, or Copy sign-up link to share it.",
+      },
+      {
+        title: "Guests scan and sign up",
+        body: "They enter their name, email, optional phone, choose Student, Volunteer or Other (and say what they are), and confirm they're 18 or older. They join the FlexPass mailing list and get a welcome email.",
+      },
+      {
+        title: "Use desk mode",
+        body: "No phone? Open the sign-up link on a staff phone or tablet, fill it in for each guest, and tap 'Sign up next person' to clear the form.",
+      },
+      {
+        title: "Watch your list",
+        body: "The list refreshes itself. Each person is tagged New (no ticket) or Ticket holder, with what they're here as. Export CSV for your marketing list.",
+      },
+      {
+        title: "Let them in at the door",
+        body: "On Check-In, switch to Venue sign-ups. Show the sign-up QR full-screen, search a name and tap Let in twice. They count toward your attendance, labelled as venue sign-ups.",
+      },
+    ],
+    tips: [
+      "'New' sign-ups came without buying through FlexPass. They're your next event's audience, so email them when it goes on sale.",
+      "Signing up twice updates someone's details; there are no duplicates.",
     ],
   },
   {
@@ -185,38 +292,33 @@ const sections: Section[] = [
     accent: "#00D084",
     badge: "Door management",
     description:
-      "Run a smooth, fast entry experience — scan QR codes, validate tickets, and handle edge cases with confidence.",
+      "Scan tickets at the door with any phone. Each QR code works once, so screenshots and copies are caught.",
     steps: [
       {
         title: "Open Dashboard → Check-In",
-        body: "On event day, open your dashboard on your phone and tap Check-In in the navigation menu.",
+        body: "Pick the event and allow camera access. The back camera reads codes fastest.",
       },
       {
-        title: "Select your event",
-        body: "If you host multiple events, select today's event from the dropdown before you start scanning.",
+        title: "Give door staff their own access",
+        body: "Edit → Door Staff Access: create an access code and Copy scanner link. Staff open the link, enter the code once, and can scan without your login. Regenerate the code to cut off old links.",
       },
       {
-        title: "Grant camera access",
-        body: "The scanner needs camera permission. Tap Allow when prompted, and always use the rear camera — it reads QR codes significantly faster.",
+        title: "Scan and read the result",
+        body: "Valid (green): admit. Already Admitted: do not admit, it may be a screenshot. Wrong Event or Invalid: ask for the original ticket email. You're Offline: don't admit anyone until you reconnect.",
       },
       {
-        title: "Scan QR codes",
-        body: "Point the camera at the attendee's QR code (phone or printed). Green means valid. Red means invalid or already scanned — do not let them through.",
+        title: "QR won't scan?",
+        body: "Use Enter ID and type the reference code printed under the QR, or paste the ticket link.",
       },
       {
-        title: "Use manual lookup",
-        body: "If a QR code won't scan, switch to manual mode — enter the ticket ID or attendee email to look up and validate the ticket.",
-      },
-      {
-        title: "Handle duplicates firmly",
-        body: "An 'Already Scanned' response means the ticket has been used. Escalate to security rather than admitting the person — one duplicate admission causes many.",
+        title: "Use the guest list",
+        body: "Below the scanner, 'In the venue' shows everyone inside. Under Ticket holders, search a name and tap Admit twice for a guest without their phone. Under Venue sign-ups, let in people from your sign-up list.",
       },
     ],
     tips: [
-      "Open Check-In 30 minutes before doors and test-scan 5 tickets before guests arrive.",
-      "Assign one dedicated person per queue to the scanner — multitasking at the door causes bottlenecks.",
-      "Charge your phones the night before. A dead scanner phone at 10pm is an emergency.",
-      "Export your attendee list to CSV from My Tickets as a backup if the venue has poor internet.",
+      "Open check-in 30 minutes before doors and test-scan a few tickets.",
+      "Charge every scanning phone, bring a power bank, and check data at the venue.",
+      "Never admit on 'Already Admitted': one duplicate admission leads to many.",
     ],
   },
   {
@@ -226,69 +328,64 @@ const sections: Section[] = [
     accent: "#48B2FF",
     badge: "Payouts",
     description:
-      "Add your bank account, understand how automatic Paystack settlements work, and withdraw your earnings.",
+      "See what you've earned and withdraw it to your bank.",
     steps: [
       {
         title: "Go to Dashboard → Wallet",
-        body: "The Wallet section manages your bank details, shows your full payout history, and lets you request manual withdrawals.",
+        body: "Your available balance, bank settings, and withdrawal history are all here.",
       },
       {
         title: "Add your bank account",
-        body: "Click 'Add Bank Account'. Select your bank, enter your account number, and tap Verify. Your account name is confirmed automatically via Paystack.",
+        body: "Select your bank and enter your account number. Your account name fills in automatically once your bank confirms it, so check it's correct, then save.",
       },
       {
-        title: "How automatic settlements work",
-        body: "Once your bank is linked, 95% of every ticket sale settles directly to your account via Paystack on a T+1 basis (next business day). FlexPass retains a 5% service fee.",
+        title: "Understand your balance",
+        body: "Available balance is your earnings from tickets sold (your ticket price, not the buyer's 5% fee) minus withdrawals you've already requested.",
       },
       {
         title: "Request a withdrawal",
-        body: "For any earnings held in your FlexPass wallet balance, click Withdraw, enter the amount, and submit. An admin processes it within 24–48 hours.",
+        body: "Click Withdraw Funds and enter an amount (minimum ₦1,000). It shows as Pending Review, and FlexPass pays it to your bank, usually the next business day.",
       },
       {
-        title: "View your payout history",
-        body: "All completed and pending payouts are listed with dates and amounts. Download for your records or share with your accountant.",
+        title: "Track your payouts",
+        body: "Every request and its status is listed in Withdrawal History.",
       },
     ],
     tips: [
-      "Add your bank account before you publish your first event — payouts cannot process without it.",
-      "Use a dedicated business account if you run multiple events regularly to keep bookkeeping clean.",
-      "If a payout is delayed past T+2, email flexpasshome@gmail.com with your event name and expected amount.",
+      "Add your bank account before your first event goes on sale.",
+      "If a payout is late, double-check your bank details, then email flexpasshome@gmail.com with your event name and the amount.",
     ],
   },
   {
     id: "analytics",
     icon: BarChart2,
-    label: "Dashboard Analytics",
+    label: "Dashboard & Analytics",
     accent: "#9F67FE",
     badge: "Insights",
     description:
-      "Read your real-time sales data, understand your audience, and use the numbers to make smarter decisions for every event.",
+      "Know how your events are selling, what's working, and where buyers drop off.",
     steps: [
       {
-        title: "Overview metrics",
-        body: "Your dashboard overview shows Total Revenue, Tickets Sold, and active Events at a glance — all live, no refresh needed.",
+        title: "Overview",
+        body: "Total revenue, tickets sold, your events with quick actions (Email attendees, Export CSV, Edit), recent transactions and checkout completion.",
       },
       {
-        title: "Read the Sales Chart",
-        body: "The bar chart shows daily ticket sales over time. Look for spikes — they align with Instagram posts, WhatsApp blasts, or influencer mentions. Use this to time your next push.",
+        title: "Needs your attention",
+        body: "Alerts when an event is selling slowly, when many buyers leave checkout before paying, when an event sells out, or when money is ready to withdraw.",
       },
       {
-        title: "Check Recent Tickets",
-        body: "The Recent Tickets panel shows latest purchases — buyer name, email, tier, and timestamp. Use it to verify VIP buyer identities when needed.",
+        title: "Analytics page",
+        body: "Gross revenue, checkout conversion, average order value, sales pace and momentum, the checkout funnel, where buyers come from, ticket type performance, gender split, new vs returning buyers, and show-up rate.",
       },
       {
-        title: "Go deeper with My Tickets",
-        body: "Dashboard → My Tickets shows every ticket sold across all your events, filterable by event name. Resend receipts or revoke tickets directly from this table.",
-      },
-      {
-        title: "Export your data",
-        body: "Download ticket sales as a CSV from My Tickets for offline analysis, attendee management, or sharing with co-organizers and brand partners.",
+        title: "Attendance on My Events",
+        body: "Each event card shows checked in and not yet, including people let in from venue sign-ups.",
       },
     ],
     tips: [
-      "Compare tickets/day across events to learn which promotional tactics drive the fastest sales velocity.",
-      "If sales plateau mid-campaign, a 'Last 50 tickets' Instagram post almost always causes a spike — urgency converts.",
-      "After the event, check your check-in rate (QR scans ÷ tickets sold). Below 70% is worth investigating.",
+      "Sales spikes line up with your posts. Check which day and channel caused them, and repeat it.",
+      "If sales stall, a 'last 50 tickets' post or a short discount code usually restarts them.",
+      "After the event, check your show-up rate. Below 70% is worth looking into.",
     ],
   },
 ];
