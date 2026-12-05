@@ -5,6 +5,7 @@ import { allowRequest, clientIp } from "@/lib/rateLimit";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { sendEmail } from "@/lib/email";
 import { welcomeEmailHtml, WELCOME_SUBJECT } from "@/lib/welcomeEmail";
+import { isGuestType, GUEST_TYPE_OTHER_MAX } from "@/lib/guestType";
 
 /**
  * Venue sign-ups: people at an event scan a QR poster and leave their
@@ -35,7 +36,7 @@ function cleanPhone(raw: unknown): { phone: string | null; ok: boolean } {
 }
 
 export async function POST(request: Request) {
-  let body: { eventId?: unknown; name?: unknown; email?: unknown; phone?: unknown; adult?: unknown };
+  let body: { eventId?: unknown; name?: unknown; email?: unknown; phone?: unknown; adult?: unknown; guestType?: unknown; guestTypeOther?: unknown };
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
   const name = typeof body.name === "string" ? body.name.normalize("NFKC").replace(/\s+/g, " ").trim() : "";
   const email = typeof body.email === "string" ? sanitizeEmail(body.email).toLowerCase() : "";
   const { phone, ok: phoneOk } = cleanPhone(body.phone);
+  const guestType = isGuestType(body.guestType) ? body.guestType : null;
+  const guestTypeOther = guestType === "other" && typeof body.guestTypeOther === "string"
+    ? body.guestTypeOther.normalize("NFKC").replace(/\s+/g, " ").trim()
+    : "";
 
   if (!UUID_RE.test(eventId)) return NextResponse.json({ error: "Event not found" }, { status: 404 });
   if (!name || name.length > 100) return NextResponse.json({ error: "Please enter your name." }, { status: 400 });
@@ -56,6 +61,10 @@ export async function POST(request: Request) {
     }, { status: 400 });
   }
   if (!phoneOk) return NextResponse.json({ error: "Please enter a valid phone number, or leave it empty." }, { status: 400 });
+  if (!guestType) return NextResponse.json({ error: "Please choose Student, Volunteer or Other." }, { status: 400 });
+  if (guestType === "other" && (!guestTypeOther || guestTypeOther.length > GUEST_TYPE_OTHER_MAX)) {
+    return NextResponse.json({ error: "Please tell us what you're here as (e.g. Parent, Teacher, Vendor)." }, { status: 400 });
+  }
   // Children's data needs a parent's consent under the NDPA, so this list is
   // adults only; students' details go through their teacher instead.
   if (body.adult !== true) {
@@ -76,7 +85,10 @@ export async function POST(request: Request) {
   // they gave the first time.
   const { error: saveError } = await supabase
     .from("event_signups")
-    .upsert({ event_id: eventId, name, email, ...(phone ? { phone } : {}) }, { onConflict: "event_id,email" });
+    .upsert({
+      event_id: eventId, name, email, ...(phone ? { phone } : {}),
+      guest_type: guestType, guest_type_other: guestType === "other" ? guestTypeOther : null,
+    }, { onConflict: "event_id,email" });
   if (saveError) {
     console.error("[event-signup] save failed:", saveError.message);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
@@ -113,9 +125,9 @@ export async function GET(request: Request) {
   if (!event || (event.user_id !== user.id && !isAdmin))
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
 
-  const { data: signups, error } = await fetchAllRows<{ name: string; email: string; phone: string | null; created_at: string; entered_at: string | null }>(
+  const { data: signups, error } = await fetchAllRows<{ name: string; email: string; phone: string | null; created_at: string; entered_at: string | null; guest_type: string | null; guest_type_other: string | null }>(
     (from, to) => supabase.from("event_signups")
-      .select("name, email, phone, created_at, entered_at")
+      .select("name, email, phone, created_at, entered_at, guest_type, guest_type_other")
       .eq("event_id", eventId)
       .order("created_at", { ascending: false })
       .order("id")

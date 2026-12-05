@@ -4,12 +4,21 @@ import { useState } from "react";
 import Link from "next/link";
 import { Loader2, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
 import { sanitizeEmail } from "@/lib/sanitizeEmail";
+import { GUEST_TYPE_OTHER_MAX, type GuestType } from "@/lib/guestType";
+
+const GUEST_TYPE_OPTIONS: { value: GuestType; label: string }[] = [
+  { value: "student", label: "Student" },
+  { value: "volunteer", label: "Volunteer" },
+  { value: "other", label: "Other" },
+];
 
 export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: string; eventTitle: string; organizer: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [adult, setAdult] = useState(false);
+  const [guestType, setGuestType] = useState<GuestType | "">("");
+  const [guestTypeOther, setGuestTypeOther] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
   const [again, setAgain] = useState(false);
@@ -17,19 +26,21 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
   // For a shared phone at the sign-up desk: clear everything for the next guest.
   const nextPerson = () => {
     setName(""); setEmail(""); setPhone(""); setAdult(false);
+    setGuestType(""); setGuestTypeOther("");
     setMessage(""); setAgain(false); setStatus("idle");
     window.scrollTo({ top: 0 });
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!guestType) { setStatus("error"); setMessage("Please choose Student, Volunteer or Other."); return; }
     setStatus("loading");
     setMessage("");
     try {
       const res = await fetch("/api/event-signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId, name, email, phone, adult }),
+        body: JSON.stringify({ eventId, name, email, phone, adult, guestType, guestTypeOther: guestType === "other" ? guestTypeOther : "" }),
       });
       const data = await res.json();
       if (!res.ok) { setStatus("error"); setMessage(data.error || "Something went wrong."); return; }
@@ -114,6 +125,31 @@ export default function JoinForm({ eventId, eventTitle, organizer }: { eventId: 
               value={phone} onChange={e => setPhone(e.target.value)} placeholder="0803 123 4567"
               className={inputClass} style={inputStyle} />
           </div>
+
+          <fieldset>
+            <legend className="text-sm font-medium block mb-1.5" style={{ color: "var(--text-secondary)" }}>I&apos;m here as a…</legend>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup">
+              {GUEST_TYPE_OPTIONS.map(o => {
+                const on = guestType === o.value;
+                return (
+                  <button key={o.value} type="button" role="radio" aria-checked={on}
+                    onClick={() => setGuestType(o.value)}
+                    className="py-3 rounded-xl text-sm font-semibold transition"
+                    style={on
+                      ? { backgroundColor: "var(--brand-indigo)", color: "#fff", border: "1px solid var(--brand-indigo)" }
+                      : { ...inputStyle }}>
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+            {guestType === "other" && (
+              <input type="text" required autoFocus maxLength={GUEST_TYPE_OTHER_MAX} aria-label="What are you here as?"
+                value={guestTypeOther} onChange={e => setGuestTypeOther(e.target.value)}
+                placeholder="What are you? e.g. Parent, Teacher, Vendor"
+                className={`${inputClass} mt-2`} style={inputStyle} />
+            )}
+          </fieldset>
 
           <label className="flex items-start gap-3 cursor-pointer select-none">
             <input type="checkbox" required checked={adult} onChange={e => setAdult(e.target.checked)}

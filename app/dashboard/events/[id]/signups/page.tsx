@@ -7,8 +7,9 @@ import Link from "next/link";
 import { QRCodeCanvas } from "qrcode.react";
 import { ArrowLeft, Loader2, Download, Printer, Copy, Check, UserPlus, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { csvCell, downloadCSV } from "@/lib/exportCsv";
+import { guestTypeLabel } from "@/lib/guestType";
 
-type Signup = { name: string; email: string; phone: string | null; created_at: string; entered_at: string | null; hasTicket: boolean };
+type Signup = { name: string; email: string; phone: string | null; created_at: string; entered_at: string | null; guest_type: string | null; guest_type_other: string | null; hasTicket: boolean };
 
 // The list refreshes itself while the page is open, so a host watching it at
 // the venue sees new sign-ups arrive without reloading.
@@ -119,8 +120,8 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
 
   const exportCsv = () => {
     if (!signups) return;
-    const rows = [["Name", "Email", "Phone", "Type", "Signed up", "Let in at door"], ...signups.map(s => [
-      csvCell(s.name), csvCell(s.email), csvCell(s.phone || ""),
+    const rows = [["Name", "Here as", "Email", "Phone", "Type", "Signed up", "Let in at door"], ...signups.map(s => [
+      csvCell(s.name), csvCell(guestTypeLabel(s.guest_type, s.guest_type_other)), csvCell(s.email), csvCell(s.phone || ""),
       csvCell(s.hasTicket ? "Ticket holder" : "New"),
       csvCell(new Date(s.created_at).toLocaleString("en-NG")),
       csvCell(s.entered_at ? new Date(s.entered_at).toLocaleString("en-NG") : ""),
@@ -226,6 +227,7 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
                   <thead>
                     <tr className="text-left text-xs uppercase tracking-wider text-theme-2">
                       <th className="px-6 py-3 font-semibold">Name</th>
+                      <th className="px-6 py-3 font-semibold whitespace-nowrap">Here as</th>
                       <th className="px-6 py-3 font-semibold">Email</th>
                       <th className="px-6 py-3 font-semibold">Phone</th>
                       <th className="px-6 py-3 font-semibold whitespace-nowrap">Signed up</th>
@@ -244,6 +246,7 @@ export default function EventSignupsPage({ params }: { params: Promise<{ id: str
                             {s.hasTicket ? "Ticket holder" : "New"}
                           </span>
                         </td>
+                        <td className="px-6 py-3 text-theme-2">{guestTypeLabel(s.guest_type, s.guest_type_other) || "—"}</td>
                         <td className="px-6 py-3 text-theme-2 break-all">{s.email}</td>
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">{s.phone || "—"}</td>
                         <td className="px-6 py-3 text-theme-2 whitespace-nowrap">
